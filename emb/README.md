@@ -8,9 +8,12 @@ Node-embedding research on knowledge graphs, continuing `graph/dnp/kg`
 
 | Path | What |
 |---|---|
-| `embkg/` | Library, no Streamlit: `rwemb` (random-walk embedding), `evaluate` (SVM, t-SNE), `gds_ops` (FastRP, node2vec, kNN, node similarity), `cypher_ops` (graph construction queries), `datasets`, `tuning` (Optuna), `paths` |
+| `embkg/` | Library, no Streamlit: `rwemb` (random-walk embedding), `evaluate` (SVM, t-SNE), `gds_ops` (FastRP, node2vec, kNN, node similarity), `cypher_ops` (graph construction queries), `datasets`, `tuning` (Optuna), `partition_lp` (partitioned temporal embedding simulator), `paths` |
 | `app/` | Streamlit + Neo4j viewer. `Home.py` connects; `pages/` as in `dnp/kg`; `ui/` holds the shared widgets and cached wrappers |
 | `scripts/rwemb.py` | Headless RWEM run: embedding file + SVM accuracy as JSON in `out/emb/` |
+| `scripts/a6_engine.py` | Runs the real MPI engine (copied unchanged from rw-temporal) at P ranks and scores it like the simulator |
+| `scripts/a1_summary.py`, `scripts/a2_summary.py`, `scripts/a3_summary.py`, `scripts/a4_summary.py`, `scripts/a6_summary.py`, `scripts/chance_level.py` | Tables behind measurement_log #12–#42, from `out/*.jsonl` |
+| `scripts/pilot_leakage.py`, `scripts/pilot_partition.py` | Diagnostics behind measurement_log #4 and #6 |
 | `tests/` | Regression against the original `dnp/kg` code and its saved embeddings |
 | `out/` | Outputs (not in git) |
 
