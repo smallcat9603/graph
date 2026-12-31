@@ -173,7 +173,11 @@ def test_align_undoes_what_it_allows(how):
         Q = np.linalg.qr(rng.normal(size=(d, d)))[0]
         c, b = (rng.uniform(0.5, 2), rng.normal(size=d)) if how == "sim" else (1.0, 0.0)
         X[where == s] = c * true[node[where == s]] @ Q + b
-    W = pl.align(X, node, where, anchor[node].astype(float), n, how)
+    w = anchor[node].astype(float)
+    Y = pl.align(X, node, where, w, n, how)
+    W, has = pl.anchor_mean(Y, node, w, n)
+    assert np.array_equal(has, anchor)
+    W[node[w == 0]] = Y[w == 0]
     D = lambda A: np.linalg.norm(A[:, None] - A[None], axis=2)
     ratio = D(W)[~np.eye(n, dtype=bool)] / D(true)[~np.eye(n, dtype=bool)]
     assert np.allclose(ratio, ratio[0])  # the common frame is the true one up to one rotation, shift and scale

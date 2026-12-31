@@ -122,7 +122,7 @@ def add_rows(A, rows, vals):
 
 
 def train_sgns(pairs, W0, C0, sampler, shard, seed, epochs=3, K=5, lr0=0.025, bs=4096, accumulate_u=False,
-               neg_share=0.0, global_sampler=None, repartition=None):
+               neg_share=0.0, global_sampler=None, repartition=None, inplace=False):
     """Mini-batch SGNS as in e2_negsample.train_sgns; shard=None means global negatives.
 
     The old code updates a centre that occurs several times in a batch only once
@@ -132,7 +132,7 @@ def train_sgns(pairs, W0, C0, sampler, shard, seed, epochs=3, K=5, lr0=0.025, bs
     repartition: list of (shard, sampler); training steps through it round by round, as many
     rounds per epoch as fit, and a round trains only the pairs that its shards keep together.
     """
-    W, C = W0.copy(), C0.copy()
+    W, C = (W0, C0) if inplace else (W0.copy(), C0.copy())
     rng = np.random.default_rng(seed)
     for ep in range(epochs):
         lr = lr0 * (1 - ep / (epochs + 1))
@@ -309,8 +309,7 @@ def anchor_copies(pairs, shard, anchor, P, rng):
 def align(X, node, shard, weight, n, how, rounds=5):
     """Map every shard's vectors into one frame through its anchor copies (rows with weight > 0).
 
-    how: "orth" is a rotation, "sim" adds scale and shift. Returns one vector per node; for an anchor
-    the weighted mean of its mapped copies.
+    how: "orth" is a rotation, "sim" adds scale and shift. Returns the mapped rows.
     """
     order = np.argsort(shard, kind="stable")
     cut = np.concatenate([[0], np.flatnonzero(np.diff(shard[order])) + 1, [len(order)]])
@@ -320,7 +319,7 @@ def align(X, node, shard, weight, n, how, rounds=5):
     m = first[weight[first] > 0]
     ref[node[m]], seen[node[m]] = X[m], True
     size = np.linalg.norm(ref[seen])
-    Y, copies = X.copy(), np.flatnonzero(weight > 0)
+    Y = X.copy()
     for _ in range(rounds):
         for g in groups:
             m = g[(weight[g] > 0) & seen[node[g]]]
@@ -331,16 +330,19 @@ def align(X, node, shard, weight, n, how, rounds=5):
             U, _, Vt = np.linalg.svd((A - ma).T @ (B - mb))
             c = np.linalg.norm(B - mb) / max(np.linalg.norm(A - ma), 1e-12) if how == "sim" and len(m) > 1 else 1.0
             Y[g] = c * (X[g] - ma) @ (U @ Vt) + mb
-        total = np.bincount(node[copies], weights=weight[copies], minlength=n)
-        seen = total > 0
-        ref[:] = 0
-        add_rows(ref, node[copies], Y[copies] * weight[copies, None])
-        ref[seen] /= total[seen, None]
-        ref *= size / np.linalg.norm(ref[seen]) if how == "sim" else 1.0
-    out = np.zeros((n, X.shape[1]))
-    out[node[weight == 0]] = Y[weight == 0]
-    out[seen] = ref[seen]
-    return out
+        ref, seen = anchor_mean(Y, node, weight, n)
+        if how == "sim" and seen.any():
+            ref *= size / np.linalg.norm(ref)
+    return Y
+
+
+def anchor_mean(Y, node, weight, n):
+    """Weighted mean of the copies of each anchor, and which nodes have one."""
+    m, total = weight > 0, np.bincount(node, weights=weight, minlength=n)
+    out = np.zeros((n, Y.shape[1]))
+    add_rows(out, node[m], Y[m] * weight[m, None])
+    out[total > 0] /= total[total > 0, None]
+    return out, total > 0
 
 
 def load(dataset, split_ids=False):
@@ -370,9 +372,10 @@ def main():
     p.add_argument("--accumulate-u", action="store_true")
     p.add_argument("--split-ids", action="store_true")
     p.add_argument("--move", default="0", help="comma-separated shares (%%) of nodes moved from METIS to random shards")
+    p.add_argument("--copy-dtype", default="float64", help="A7 only: float32 halves the memory of the copies")
     p.add_argument("--recover", default="", help="A4: comma-separated n<%%>p<%%> (shares of global negatives and of "
                    "cross-shard pairs added to local_drop), r<rounds per epoch> (new METIS cut each round) or a<%%> (A7: "
-                   "anchors copied to the shards, then alignment)")
+                   "anchors copied to the shards, then alignment; a5s/none/home for one variant)")
     a = p.parse_args()
     arms = a.arms.split(",")
     assert set(arms) <= set(ARMS), arms
@@ -441,26 +444,35 @@ def main():
                 cut = s_train[train[:, 0]] != s_train[train[:, 1]]
                 border = np.bincount(train[cut].reshape(-1), minlength=n)
                 anchor = np.zeros(n, dtype=bool)
-                anchor[np.argsort(-border, kind="stable")[:round(float(spec[1:]) / 100 * n)]] = True
+                anchor[np.argsort(-border, kind="stable")[:round(float(spec[1:].split("/")[0].rstrip("si")) / 100 * n)]] = True
                 use, node, where = anchor_copies(pairs, s_train, anchor, P, aux)
                 trained = np.bincount(use.reshape(-1), minlength=len(node))
                 f = np.where(anchor[node], np.bincount(use[:, 0], minlength=len(node)) + 1, freq[node])
-                X = train_sgns(use, W0[node], C0[node], UnigramSampler(f, where), where, a.seed + 42, **kw)
                 weight = np.where(anchor[node], trained, 0).astype(np.float64)
                 home = where == s_train[node]
-                for how in ("none", "orth", "sim"):
-                    if how == "none":
+                share, *one = spec.split("/")  # a5 runs every variant, a5s/none/home only that one
+                for start in "si":
+                    if one and share[-1] != start:
+                        continue
+                    V0 = W0.astype(a.copy_dtype)[node]
+                    if start == "i":
+                        V0 = np.where(home[:, None], V0, (aux.random(V0.shape) - 0.5) / a.dim)
+                    X = train_sgns(use, V0, C0.astype(a.copy_dtype)[node], UnigramSampler(f, where), where, a.seed + 42, inplace=True, **kw)
+                    for how in one[:1] or ("none", "orth", "sim"):
+                        Y = X if how == "none" else align(X, node, where, weight, n, how)
                         W = np.empty((n, a.dim))
-                        W[node[home]] = X[home]
-                    else:
-                        idle = anchor[node] & (trained == 0)  # untrained home copies carry nothing to map
-                        W = align(X[~idle], node[~idle], where[~idle], weight[~idle], n, how)
-                    moved = 0 if how == "none" else 2 * int((weight > 0).sum())
-                    res = dict(eval_random(W, test, pool, same=same_test), **win_by_shard(W, test, pool, s_train))
-                    print(json.dumps(dict(base, arm=spec + how, pairs=len(use), volume=round(moved / (full * a.epochs), 6),
-                                          extra_nodes=len(node) - n,
-                                          full_rank_shards=round(float((np.bincount(where[weight > 0], minlength=P) >= a.dim).mean()), 3), **{k: v if v is None else round(v, 5) for k, v in res.items()},
-                                          seconds=round(time.time() - t1, 1))), flush=True)
+                        W[node[home]] = Y[home]
+                        for final in one[1:] or ("home", "mean"):
+                            if final == "mean":
+                                mean, has = anchor_mean(Y, node, weight, n)
+                                W[has] = mean[has]
+                            moved = 0 if (how, final) == ("none", "home") else 2 * int((weight > 0).sum())
+                            res = dict(eval_random(W, test, pool, same=same_test), **win_by_shard(W, test, pool, s_train))
+                            print(json.dumps(dict(base, copy_dtype=a.copy_dtype, arm=f"{share if one else share + start}/{how}/{final}", pairs=len(use),
+                                                  volume=round(moved / (full * a.epochs), 6), extra_nodes=len(node) - n,
+                                                  full_rank_shards=round(float((np.bincount(where[weight > 0], minlength=P) >= a.dim).mean()), 3),
+                                                  **{k: v if v is None else round(v, 5) for k, v in res.items()},
+                                                  seconds=round(time.time() - t1, 1))), flush=True)
                 continue
             if spec[0] == "r":
                 rounds = []

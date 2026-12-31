@@ -928,3 +928,42 @@ The author chose to run the alignment baseline (G1 in the outline, #43) before d
 **Rule**, as in #36: per graph the option with the highest validation MRR at a volume under 10% is chosen and is the only one run on the test part; it is useful if it recovers at least half of the gap between `local_drop` and `global`. The option chosen on reddit is then run on tgbl_review at P=1536 without a new choice, and at P=128 as a second point, where the engine confirmed the simulator (#42). The gain is credited to alignment only for the part above `none` at the same x.
 
 **What each outcome changes.** Useful on at least two of the three graphs: K5 becomes "twelve in-training repairs fail, alignment after training works", and §6 a positive result. Useful on none: K5 stands, now including the published remedy. Otherwise it is reported per graph.
+
+## #45 — 2026-12-31 — A7: grid widened after one pilot run (written before the grid)
+
+**Pilot, already seen** (reddit, P=64, validation, seed 0; MRR): x=0% equals `local_drop` in every digit (0.439). x=1%: `none` 0.533, `orth` 0.250, `sim` 0.240; `global` 0.713. Copying alone helped and the map hurt, which was not expected.
+
+**Two choices in #44 could be unfair to alignment**, so both become options:
+- *Final vector of an anchor:* `mean` over the mapped copies (Jeub et al. do this) or the mapped `home` copy (Duong et al. do not say which copy they keep). Rotating a shard leaves scores inside it unchanged only if its anchors keep their own copy.
+- *Start of the copies:* `s`, all copies of an anchor start from the same vector (as in #44), or `i`, each copy starts from its own random vector, which is the published setting, where parts are trained independently. A shared start may itself give the shards a common frame.
+
+**Grid.** x = 1, 5, 10%; start `s`, `i`; map `none`, `orth`, `sim`; final vector `home`, `mean`: 36 options per graph, 6 trainings per seed. Everything else, the rule and the runs are as in #44. The gain credited to alignment is the part above `none/home` at the same x and start. 36 options on 5 seeds can favour a lucky one on validation; the test part decides.
+
+## #46 — 2026-12-31 — A7: choices made on validation; tgbl_review restarted in single precision
+
+**Choice by the rule in #44, #45:** `a5s/none/home` on both small graphs (5% anchors copied, copies start equal, no map). Best validation MRR of 36 options; volume 0. Both graphs therefore choose the *control*, not an alignment.
+
+**Restart, no result was seen.** Two tgbl_review runs in parallel needed more memory than this machine has (24 GB; 29 GB of swap in use, CPU at 9%) and were stopped after 1–2 hours with only `local_drop` at P=1536 finished. Partial files are kept in `out/a7_stopped/`. Cause: 5% anchors at P=1536 need 11.4M copies, 17.5 extra per node of the graph, 12.3 GB in double precision (seed 0, `count_copies`, not kept as a script).
+
+**Change:** the copies on tgbl_review train in single precision (`--copy-dtype float32`), one P=1536 run at a time. `local_drop` and `global` stay in double precision. Check on reddit, test part, seeds 0–2: MRR 0.5406/0.5410/0.5517 in single against 0.5424/0.5428/0.5530 in double, lower by 0.0013–0.0018 each time, under 1% of the gap. The small graphs keep their double-precision values.
+
+## #47 — 2026-12-31 — A7: alignment lowers MRR on both small graphs; copying anchors helps small graphs and hurts tgbl_review
+
+Rule in #44, options in #45, choice and precision in #46. Raw lines `out/a7/`, `scripts/a7_summary.py [valid|test]`. Random-negative MRR; simulator.
+
+**Validation, alignment** (n=5, 24 aligned options per graph). No aligned option beats `local_drop` in any seed on either graph (0 of 240 option-seed pairs), nor the same copies left unaligned. Best aligned: reddit `a1i/sim/home` 0.384 against 0.440 for `local_drop`; wikipedia `a1i/sim/home` 0.511 against 0.565. Alignment raises cross-shard MRR (reddit 0.062 → 0.297) and lowers same-shard MRR by more (0.899 → 0.489). AUC on reddit rises (0.720 → 0.856, 59% of the gap), so MRR and AUC disagree here as in #38.
+
+**Validation, copies without a map.** An equal start of the copies does the work on reddit: 5% anchors recover 0.46 with an equal start and 0.05 with independent starts. On wikipedia 0.30 and 0.19.
+
+**Test part**, `a5s/none/home` (5% anchors, equal start, no map), volume 0:
+
+| Graph | n | global | local_drop | copies | Recovered | Same-shard: local_drop → copies | Cross-shard | AUC: global / local_drop / copies | Extra vectors per node | Pairs trained, against local_drop |
+|---|---|---|---|---|---|---|---|---|---|---|
+| reddit P=64 | 5 | 0.687 | 0.419 | 0.547 | +0.48 (0.45–0.50) | 0.899 → 0.822 | 0.062 → 0.342 | 0.935 / 0.706 / 0.832 | 3.1 | 2.2× |
+| wikipedia P=128 | 5 | 0.574 | 0.518 | 0.538 | +0.36 (0.33–0.39) | 0.903 → 0.923 | 0.037 → 0.058 | 0.777 / 0.773 / 0.784 | 5.9 | 1.4× |
+| tgbl_review P=128 | 3 | 0.265 | 0.147 | 0.127 | −0.16 (−0.17 to −0.15) | 0.604 → 0.421 | 0.138 → 0.122 | 0.667 / 0.507 / 0.523 | 5.4 | 4.1× |
+| tgbl_review P=1536 | 3 | 0.265 | 0.140 | 0.099 | −0.33 (−0.33 to −0.32) | 0.497 → 0.271 | 0.139 → 0.098 | 0.667 / 0.501 / 0.501 | 17.5 | 5.2× |
+
+**Reading by the rule.** Below half on all three graphs: not useful on any. K5 stands and now covers the published remedy on the two small graphs. Copying anchors is still the best repair found on the small graphs (A4: 0.16 on both).
+
+**Bounds.** Alignment was not run on tgbl_review: the rule carried the reddit choice there, and that choice has no map. The alignment is our own implementation from the papers' descriptions, not the authors' code; Jeub et al.'s group synchronization is replaced by iterated averaging. Anchors were chosen by cross-shard degree only. Why copies hurt on tgbl_review was not tested; more shard-local training lowers MRR there (#37), and copies train 4–5 times the pairs, which fits but does not show it. Single precision on tgbl_review costs under 1% of the gap (#46).

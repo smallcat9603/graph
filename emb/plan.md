@@ -18,10 +18,11 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 - **A4:** done, negative (log #38, #39). None of 12 low-volume options recovers half of the gap. On the test part the chosen ones recover 0.16 (reddit), 0.16 (wikipedia) and 0.02 (tgbl-review). On reddit re-cutting once per epoch recovers 57% of the AUC gap; report both.
 - **A6, small graphs:** done on the Mac with the real engine (log #40, #41). It scores as the simulator does at every P > 1 (within 0.011 MRR), but its own one-rank reference is weaker, so its ratios are higher: reddit 0.987 / 0.855 / 0.400 / 0.647 at P=4 / 16 / 32 / 64, wikipedia 1.041 / 1.019 / 0.978 at P=4 / 32 / 128. Loss on cross-shard edges and the order over P hold; a loss above 5% on wikipedia does not. Numbers in the paper come from the engine.
 - **A6, tgbl-review:** the engine agrees with the simulator up to P=128: 0.718 / 0.634 / 0.571 at P=4 / 32 / 128 against 0.710 / 0.608 / 0.555 (log #42).
-- **Next:** the author reviews the proposed outline (To do, *Artifact structure and page budget*; literature check in log #43). The P=1536 engine run is put aside by the author. No experiment is running.
+- **A7:** done, negative (log #44–#47). Aligning the shards through shared anchors, the published remedy, lowers MRR on both small graphs in every seed; not run on tgbl-review. Copying 5% of the nodes as anchors, without a map, recovers 0.48 on reddit and 0.36 on wikipedia but makes tgbl-review worse (−0.16 at P=128, −0.33 at P=1536). None reaches half.
+- **Next:** the author decides on starting the arXiv v1 draft (December slot ends 2027-01-01 09:00 JST). The P=1536 engine run is put aside by the author. No experiment is running.
 - **Found on the way:** the old large-batch update can produce artefacts, and local negatives fail on cross-shard test edges (log #14).
 - **Open:** D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue; artifact folder.
-- **Latest log entry:** #43.
+- **Latest log entry:** #47.
 
 ## To do
 
@@ -102,7 +103,7 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 
 **Question.** A temporal walk embedder can avoid all embedding traffic by training each shard alone. What does that cost in link-prediction quality as the graph is split further, which edges pay, and can a little communication buy it back?
 
-**Argument in four steps.** The cost ranges from nothing to more than half, depending on the graph. All of it falls on test edges that cross shards. It follows how well the graph can be cut, not how small the shards are. Twelve cheap repairs do not bring half of it back.
+**Argument in four steps.** The cost ranges from nothing to more than half, depending on the graph. All of it falls on test edges that cross shards. It follows how well the graph can be cut, not how small the shards are. No repair tested, cheap communication, alignment or copied hubs, brings half of it back on any graph.
 
 **Contributions** (K-labels; C, D, A, B are taken)
 
@@ -112,7 +113,7 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 | **K2** | The loss sits on test edges that cross shards: same-shard edges keep at least all of their quality on the engine, cross-shard edges keep 10–54% | #31, #34, #41, #42 | STRONG, three graphs | whether this is just "different embedding spaces" (known, #43) |
 | **K3** | In the simulator on two small graphs, at a fixed shard count, quality falls steadily as the cut gets worse, and more shards at an equal cut share do not lower it | #34 | BOUNDARY | random node moves are not real cuts; no third graph |
 | **K4** | On tgbl-review the loss is not a lack of training: 12% of the pairs at matched updates reach 1.01 with global negatives, while shard-only training drops from 0.53 to 0.44 | #37 | BOUNDARY, one graph, simulator, n=3 | baseline not monotone in training (#33) |
-| **K5** | Of twelve options that move under 10% of the full volume, none recovers more than 15% of the MRR gap on validation (two graphs); the chosen ones recover 2–16% on the test part (three graphs). On reddit one recovers 57% of the AUC gap | #38, #39 | BOUNDARY | **alignment is not among them** (#43) |
+| **K5** | No repair tested recovers half of the MRR gap on any of three graphs in the simulator. Twelve options under 10% of the full volume recover 2–16% on the test part. Aligning shards through shared anchors lowers MRR on the two small graphs. Copying 5% of the nodes into the shards recovers 48% on reddit and 36% on wikipedia, and lowers MRR on tgbl-review | #38, #39, #47 | BOUNDARY | alignment not run on tgbl-review and is our own implementation; on reddit AUC recovers 55–59% where MRR does not |
 | **K6** | Three evaluation choices hide or distort the loss: a partitioner that saw test edges, historical negatives scored below chance on tgbl-review, and a ratio without its absolute reference | #12, #15, #17, #30, #41 | STRONG for the first two | our own earlier paper made the first one; say so plainly |
 
 **Sections**
@@ -125,12 +126,12 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 | 3 | What is measured, and how | 1.3 | 3.1 Engine and simulator, their five differences. 3.2 Arms: `global`, engine-like, local negatives only, random drop. 3.3 Protocol: split by time 70/10/20, partition from training edges only, choices on validation. 3.4 Endpoint, chance level, and that it was **changed after A2 was seen**. 3.5 Same-shard and cross-shard edges | `tab:data`: graphs, chance levels, repeated test edges | #24, #30, #32, #40 |
 | 4 | Quality against the number of shards | 1.3 | 4.1 Engine and simulator curves; reddit's drop at P=32. 4.2 Which edges pay. 4.3 Simulator to P=1536 on tgbl-review, labelled simulated. 4.4 Replacement of the HPCC range | `fig:sweep`, `fig:edges`, `tab:restate` | #31, #41, #42, #20 |
 | 5 | What decides the loss | 1.3 | 5.1 Cut quality against shard size. 5.2 Local negatives, dropped pairs, amount of training. 5.3 Mechanism: a cross-shard positive beats a foreign negative half of the time | `fig:cut`, `tab:cause` | #34, #35, #37 |
-| 6 | Can a little communication buy it back? | 0.8 | Options and volume measure; validation picks, test confirms; MRR and AUC disagree on reddit; contrast with repartitioning in KGE | `fig:volume` | #36, #38, #39 |
+| 6 | Can the loss be bought back? | 0.9 | Options and volume measure; validation picks, test confirms; alignment through anchors; copied anchors help small graphs and hurt the large one; MRR and AUC disagree on reddit; contrast with repartitioning in KGE | `fig:volume` | #36, #38, #39, #44–#47 |
 | 7 | Discussion | 0.7 | When communication-free training is safe: check the cut share of the edges you must predict before choosing P. Evaluation advice (K6). Limitations | | #30, #41 |
 | 8 | Conclusion | 0.2 | | | |
 | — | Statements and references | 0.7 | Data and code availability, funding, conflicts, AI use, ethics if the venue asks; 25–30 references | | |
 
-Total 8.5 pages, half a page over. First candidates to shorten, least valuable first: §4.3, `tab:cause` into text, §3.1.
+Total 8.6 pages, over by more than half a page. First candidates to shorten, least valuable first: §4.3, `tab:cause` into text, §3.1.
 
 **Must appear in the text**
 - The restatement of the HPCC range, with the points listed in log #20 (§4.4).
@@ -140,14 +141,14 @@ Total 8.5 pages, half a page over. First candidates to shorten, least valuable f
 - "Simulated" on every simulator series.
 
 **Undone but expected** (ordered by value)
-1. **Alignment baseline** (G1): anchors shared by the shards, one linear map per shard after training. Published remedy for this failure and cheap in volume. K5 cannot be written safely without it, and a good result would turn §6 into a positive one.
+1. **Alignment on tgbl-review** (rest of G1; the baseline itself is done, log #47).
 2. **TRP partitions** (G2): HPCC's partitioner cuts fewer walk steps. K3 predicts better quality; not measured. Links the two papers.
-3. **Full literature check** (G3) before any "we are not aware of" sentence.
+3. **Full literature check** (G3) before any "we are not aware of" sentence; must cover replication of high-degree nodes (vertex cuts).
 4. **Engine at P=1536** (G4): put aside by the author on 2026-12-31. Until then §4.3 is simulator only.
 5. **Why the engine's one-rank reference is weaker** (G5): one run per listed difference (log #41).
 
 **Decisions for the author**
-1. G1 before drafting §6 (recommended), or draft with alignment named as a limitation.
+1. G1: decided, done (log #47).
 2. Venue, page limit, deadline.
 3. Title and lead: the loss and its cause (as above, recommended), or the evaluation pitfalls (K6) as the lead.
 4. HPCC's "quality holds at cluster scale" rests on historical negatives on tgbl-review: measure the chance level of that version first (recommended, short), then decide whether to restate it too (log #43).
