@@ -1131,3 +1131,11 @@ ARS citation check, report in `arxiv/review/citation_check.md`: 40 in-text citat
 **No longer in the text** (still in the log): reddit P=128 over epochs (0.289 → 0.235, #31); the count of 298,589 ids that occur on both sides (#9); MRR of edges with unseen nodes (0.03, 0.08–0.11, #57); random-drop at P=4 as a sentence (still in `tab:cause`).
 
 **After #61, same day.** Page 10 had room, so what had been cut too far came back, until the page was full: the causes in the conclusion; the overlap of the two causes against Huang and Lee; that the cut share does not rank cuts that differ little; what cut and uncut edges lose; how to read the lower bound; the lower bound and the two evaluation choices as separate contributions (six again); the 298,589 shared ids; the coarse measure as a limit. 10 pages, no new number.
+
+## #62 — 2026-12-31 — arXiv v1 submitted
+
+Submitted by the author on the evening of 2026-12-31 (JST) with `arxiv/v1/arxiv-v1.zip` (10 pages, 12 figures, 6 tables; sha256 `101704069af9e036ab582c772d2147e9a35c02d0fad38961c8e74ec906022676`). The arXiv number is not known yet.
+
+**arXiv's file check** called the files in `tabs/` unused. They are used: they are read through the macro `\tabinput`, and without them the paper does not compile. For v2, write the tables into `main.tex` or use plain `\input`.
+
+**#56, last run** (tgbl-review, P=4, seed 0; total repeats A2): ratio 0.703 on all test edges, 0.665 on those with seen nodes only, 0.948 on those with an unseen node. Same direction as at P=128; the paper mentions only P=128.
