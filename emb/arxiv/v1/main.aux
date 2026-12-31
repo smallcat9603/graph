@@ -1,0 +1,145 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{deepwalk,node2vec,word2vec}
+\citation{ctdne}
+\citation{hu-hpcc2026}
+\citation{huanglee}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\newlabel{sec:intro}{{I}{1}{Introduction}{section.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces What shard-only training leaves out for a node $u$. Solid lines are trained pairs and dotted lines are negative samples. Red marks what is lost: a pair across shards (dashed) and a negative from another shard (dotted).}}{1}{figure.1}\protected@file@percent }
+\newlabel{fig:loss}{{1}{1}{What shard-only training leaves out for a node $u$. Solid lines are trained pairs and dotted lines are negative samples. Red marks what is lost: a pair across shards (dashed) and a negative from another shard (dotted)}{figure.1}{}}
+\citation{deepwalk}
+\citation{node2vec}
+\citation{word2vec}
+\citation{ctdne}
+\citation{knightking}
+\citation{pbg}
+\citation{graphvite}
+\citation{distger}
+\citation{nomad}
+\citation{hu-hpcc2026}
+\citation{tgl}
+\citation{disttgl}
+\citation{speed}
+\citation{memshare}
+\citation{dglke}
+\citation{kochsiek}
+\citation{huanglee}
+\citation{clustergcn}
+\citation{duong}
+\citation{local2global}
+\citation{powergraph}
+\citation{edgebank}
+\citation{tgb}
+\citation{pitfalls}
+\citation{metis}
+\citation{jodie}
+\citation{tgb}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Background and Related Work}{2}{section.2}\protected@file@percent }
+\newlabel{sec:related}{{II}{2}{Background and Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Skip-Gram on Temporal Walks}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Distributed Embedding Systems}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Known Effects of Training on Parts}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-D}}Evaluating Link Prediction}{2}{subsection.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}What Is Measured, and How}{2}{section.3}\protected@file@percent }
+\newlabel{sec:method}{{III}{2}{What Is Measured, and How}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Engine and Simulator}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Data and Protocol}{2}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Graphs. Repeated: share of the test edges that already occur in the training part. Epochs: simulator. Walks: engine, per node.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:data}{{I}{3}{Graphs. Repeated: share of the test edges that already occur in the training part. Epochs: simulator. Walks: engine, per node}{table.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Protocol. Everything that shapes the vectors uses training edges only.}}{3}{figure.2}\protected@file@percent }
+\newlabel{fig:protocol}{{2}{3}{Protocol. Everything that shapes the vectors uses training edges only}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Quality Measure}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Quality Against the Number of Shards}{3}{section.4}\protected@file@percent }
+\newlabel{sec:shards}{{IV}{3}{Quality Against the Number of Shards}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Overall Loss}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Training Length}{3}{subsection.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces The loss differs by graph and need not grow steadily with the number of shards. Filled circles: engine, relative to one rank. Open squares: simulator, relative to \textsc  {global}. Error bars: standard deviation over seeds, mostly smaller than the markers.}}{4}{figure.3}\protected@file@percent }
+\newlabel{fig:sweep}{{3}{4}{The loss differs by graph and need not grow steadily with the number of shards. Filled circles: engine, relative to one rank. Open squares: simulator, relative to \arm {global}. Error bars: standard deviation over seeds, mostly smaller than the markers}{figure.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Engine and simulator over the number of shards $P$. The row $P=1$ is the unpartitioned run (one rank; \textsc  {global} for the simulator). Ratios: mean and standard deviation over seeds, for one METIS partition per $P$. Dashes: not run on the engine; without partitioning no edge is cut.}}{4}{table.2}\protected@file@percent }
+\newlabel{tab:abs}{{II}{4}{Engine and simulator over the number of shards $P$. The row $P=1$ is the unpartitioned run (one rank; \arm {global} for the simulator). Ratios: mean and standard deviation over seeds, for one METIS partition per $P$. Dashes: not run on the engine; without partitioning no edge is cut}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Which Edges Pay}{4}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:edges}{{\mbox  {IV-C}}{4}{Which Edges Pay}{subsection.4.3}{}}
+\citation{duong,local2global}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Longer training does not close the gap between \textsc  {shard-only} and \textsc  {global} (simulated, validation part). Dotted vertical lines: the length used in all other experiments. On tgbl-review only $P=4$ was run, up to 10 epochs. Error bars: standard deviation over three seeds.}}{5}{figure.4}\protected@file@percent }
+\newlabel{fig:length}{{4}{5}{Longer training does not close the gap between \arm {shard-only} and \arm {global} (simulated, validation part). Dotted vertical lines: the length used in all other experiments. On tgbl-review only $P=4$ was run, up to 10 epochs. Error bars: standard deviation over three seeds}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Only test edges across shards lose quality on the engine. Each bar is relative to the one-rank run on the same edges; error bars show the standard deviation over seeds.}}{5}{figure.5}\protected@file@percent }
+\newlabel{fig:edges}{{5}{5}{Only test edges across shards lose quality on the engine. Each bar is relative to the one-rank run on the same edges; error bars show the standard deviation over seeds}{figure.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces The loss is large where cut edges carried much of the MRR. Left bar of each pair: one-rank run; right bar: $P$ ranks. Solid parts come from test edges inside a shard, patterned parts from edges across shards. All values are from the engine.}}{5}{figure.6}\protected@file@percent }
+\newlabel{fig:parts}{{6}{5}{The loss is large where cut edges carried much of the MRR. Left bar of each pair: one-rank run; right bar: $P$ ranks. Solid parts come from test edges inside a shard, patterned parts from edges across shards. All values are from the engine}{figure.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces How often the true destination beats a random negative, in percent. Own and foreign: the negative is in the shard of the source node or not. \textsc  {Global} and \textsc  {shard-only} are simulated; the engine rows use $P$ ranks and have no one-rank row of their own. Standard deviation over seeds: at most 1.7 points.}}{5}{table.3}\protected@file@percent }
+\newlabel{tab:wins}{{III}{5}{How often the true destination beats a random negative, in percent. Own and foreign: the negative is in the shard of the source node or not. \arm {Global} and \arm {shard-only} are simulated; the engine rows use $P$ ranks and have no one-rank row of their own. Standard deviation over seeds: at most 1.7 points}{table.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}What Decides the Loss}{5}{section.5}\protected@file@percent }
+\newlabel{sec:cause}{{V}{5}{What Decides the Loss}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Ten Cuts per Shard Count}{5}{subsection.5.1}\protected@file@percent }
+\newlabel{sec:cuts}{{\mbox  {V-A}}{5}{Ten Cuts per Shard Count}{subsection.5.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Left: \textsc  {shard-only} on reddit for ten METIS cuts per shard count; stars are the cuts used elsewhere in this paper. Right: share of cut edges among the test edges against the share among training or validation edges, for every cut on all three graphs. Open: training edges; filled: validation edges. On the line, the two shares are equal. MRR values are simulated.}}{6}{figure.7}\protected@file@percent }
+\newlabel{fig:cuts}{{7}{6}{Left: \arm {shard-only} on reddit for ten METIS cuts per shard count; stars are the cuts used elsewhere in this paper. Right: share of cut edges among the test edges against the share among training or validation edges, for every cut on all three graphs. Open: training edges; filled: validation edges. On the line, the two shares are equal. MRR values are simulated}{figure.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Cuts Made Worse on Purpose}{6}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces At a fixed number of shards, a worse cut means lower quality (simulated). The leftmost point of each curve is the METIS partition; to its right, more and more nodes are moved to random shards. Top: against the share of cut test edges. Bottom: against the share of the MRR of \textsc  {global} that came from these edges. Dotted: one minus that share.}}{6}{figure.8}\protected@file@percent }
+\newlabel{fig:cut}{{8}{6}{At a fixed number of shards, a worse cut means lower quality (simulated). The leftmost point of each curve is the METIS partition; to its right, more and more nodes are moved to random shards. Top: against the share of cut test edges. Bottom: against the share of the MRR of \arm {global} that came from these edges. Dotted: one minus that share}{figure.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Local negatives alone cause most of the loss on the two smaller graphs, while losing as many random pairs costs little (simulated). Error bars: standard deviation over seeds.}}{6}{figure.9}\protected@file@percent }
+\newlabel{fig:arms}{{9}{6}{Local negatives alone cause most of the loss on the two smaller graphs, while losing as many random pairs costs little (simulated). Error bars: standard deviation over seeds}{figure.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Local Negatives Against Dropped Pairs}{6}{subsection.5.3}\protected@file@percent }
+\newlabel{sec:causes}{{\mbox  {V-C}}{6}{Local Negatives Against Dropped Pairs}{subsection.5.3}{}}
+\citation{huanglee}
+\citation{duong}
+\citation{local2global}
+\citation{kochsiek}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Simulated MRR ratio to \textsc  {global} on tgbl-review. Equal updates: more epochs, so that as many pairs are trained as for \textsc  {global}. Dashes: not run. Standard deviation over seeds: 0.043 and 0.026 for \textsc  {random-drop} at three epochs with 128 and 1{,}536 shards, at most 0.012 elsewhere.}}{7}{table.4}\protected@file@percent }
+\newlabel{tab:cause}{{IV}{7}{Simulated MRR ratio to \arm {global} on tgbl-review. Equal updates: more epochs, so that as many pairs are trained as for \arm {global}. Dashes: not run. Standard deviation over seeds: 0.043 and 0.026 for \arm {random-drop} at three epochs with 128 and 1{,}536 shards, at most 0.012 elsewhere}{table.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Lack of Training on the Largest Graph}{7}{subsection.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Can the Loss Be Bought Back?}{7}{section.6}\protected@file@percent }
+\newlabel{sec:repair}{{VI}{7}{Can the Loss Be Bought Back?}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-A}}Repairs Tested}{7}{subsection.6.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Copied anchors. The anchor $x$ has cut edges (dashed). The second shard gets its own copy $x'$ and can train those pairs. Alignment then maps the shards so that $x$ and $x'$ meet; the options without alignment stop at (b).}}{7}{figure.10}\protected@file@percent }
+\newlabel{fig:anchors}{{10}{7}{Copied anchors. The anchor $x$ has cut edges (dashed). The second shard gets its own copy $x'$ and can train those pairs. Alignment then maps the shards so that $x$ and $x'$ meet; the options without alignment stop at (b)}{figure.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-B}}Results}{7}{subsection.6.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces No repair reaches half of the lost MRR on the validation part (simulated). Each marker is one option: 0 is \textsc  {shard-only}, 1 would be \textsc  {global}, and the dashed line is the bar of one half. Home and mean: the final vector of a copied node is the copy of its own shard or the mean of all copies. Open diamonds: copies that start from independent vectors. The two axes have different ranges.}}{8}{figure.11}\protected@file@percent }
+\newlabel{fig:repair}{{11}{8}{No repair reaches half of the lost MRR on the validation part (simulated). Each marker is one option: 0 is \arm {shard-only}, 1 would be \arm {global}, and the dashed line is the bar of one half. Home and mean: the final vector of a copied node is the copy of its own shard or the mean of all copies. Open diamonds: copies that start from independent vectors. The two axes have different ranges}{figure.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Simulated test MRR of the chosen repairs. Gl.: \textsc  {global}. SO: \textsc  {shard-only}. Rec.: share of the gap between \textsc  {shard-only} and \textsc  {global} that is recovered. Cheap: best option with little communication; Vol.: vectors read, relative to \textsc  {global}. Copies: 5\% of the nodes copied, equal start, home vector, no alignment. Mem.: stored node vectors, relative to one per node. Dashes: not run.}}{8}{table.5}\protected@file@percent }
+\newlabel{tab:repair}{{V}{8}{Simulated test MRR of the chosen repairs. Gl.: \arm {global}. SO: \arm {shard-only}. Rec.: share of the gap between \arm {shard-only} and \arm {global} that is recovered. Cheap: best option with little communication; Vol.: vectors read, relative to \arm {global}. Copies: 5\% of the nodes copied, equal start, home vector, no alignment. Mem.: stored node vectors, relative to one per node. Dashes: not run}{table.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces Every repair on the validation part, as MRR on cross-shard and on same-shard edges (simulated). Square: \textsc  {shard-only}; star: \textsc  {global}. On the dotted line, the total MRR equals that of \textsc  {shard-only}; above it, it is higher. The horizontal axes have different ranges.}}{8}{figure.12}\protected@file@percent }
+\newlabel{fig:trade}{{12}{8}{Every repair on the validation part, as MRR on cross-shard and on same-shard edges (simulated). Square: \arm {shard-only}; star: \arm {global}. On the dotted line, the total MRR equals that of \arm {shard-only}; above it, it is higher. The horizontal axes have different ranges}{figure.12}{}}
+\citation{tgb}
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Discussion}{9}{section.7}\protected@file@percent }
+\newlabel{sec:discussion}{{VII}{9}{Discussion}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-A}}What to Check Before Training}{9}{subsection.7.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces Simulated MRR of \textsc  {shard-only} (SO) and \textsc  {global} (Gl.) against random and against historical negatives. The chance level is 0.051 for random negatives.}}{9}{table.6}\protected@file@percent }
+\newlabel{tab:hist}{{VI}{9}{Simulated MRR of \arm {shard-only} (SO) and \arm {global} (Gl.) against random and against historical negatives. The chance level is 0.051 for random negatives}{table.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-B}}Two Evaluation Choices That Hide the Loss}{9}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-C}}Limitations}{9}{subsection.7.3}\protected@file@percent }
+\bibstyle{IEEEtran}
+\bibdata{refs}
+\bibcite{deepwalk}{1}
+\bibcite{node2vec}{2}
+\bibcite{word2vec}{3}
+\bibcite{ctdne}{4}
+\bibcite{hu-hpcc2026}{5}
+\bibcite{huanglee}{6}
+\bibcite{knightking}{7}
+\bibcite{pbg}{8}
+\bibcite{graphvite}{9}
+\bibcite{distger}{10}
+\bibcite{nomad}{11}
+\bibcite{tgl}{12}
+\bibcite{disttgl}{13}
+\bibcite{speed}{14}
+\bibcite{memshare}{15}
+\bibcite{dglke}{16}
+\bibcite{kochsiek}{17}
+\bibcite{clustergcn}{18}
+\bibcite{duong}{19}
+\bibcite{local2global}{20}
+\bibcite{powergraph}{21}
+\bibcite{edgebank}{22}
+\bibcite{tgb}{23}
+\bibcite{pitfalls}{24}
+\bibcite{metis}{25}
+\bibcite{jodie}{26}
+\@writefile{toc}{\contentsline {section}{\numberline {VIII}Conclusion}{10}{section.8}\protected@file@percent }
+\newlabel{sec:conclusion}{{VIII}{10}{Conclusion}{section.8}{}}
+\@writefile{toc}{\contentsline {section}{References}{10}{section*.2}\protected@file@percent }
+\gdef \@abspage@last{10}

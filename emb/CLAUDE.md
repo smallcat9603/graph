@@ -12,7 +12,7 @@ Relative paths below are relative to this folder (`graph/emb/`).
 |---|---|
 | Plan — current-state index, To do, Results | `plan.md` |
 | Measurement log — numbered, append-only | `measurement_log.md` |
-| Artifact (paper) | not created yet; when it is, record its path here and put a `CLAUDE.md` one level above it that imports this file by absolute path |
+| Artifact (paper) | `arxiv/v1/main.tex` (the arXiv v1 version; `arxiv/v1/refs.bib`, `figs/`, `tabs/`) |
 
 Read `plan.md`'s current-state index first at every resume.
 

@@ -967,3 +967,167 @@ Rule in #44, options in #45, choice and precision in #46. Raw lines `out/a7/`, `
 **Reading by the rule.** Below half on all three graphs: not useful on any. K5 stands and now covers the published remedy on the two small graphs. Copying anchors is still the best repair found on the small graphs (A4: 0.16 on both).
 
 **Bounds.** Alignment was not run on tgbl_review: the rule carried the reddit choice there, and that choice has no map. The alignment is our own implementation from the papers' descriptions, not the authors' code; Jeub et al.'s group synchronization is replaced by iterated averaging. Anchors were chosen by cross-shard degree only. Why copies hurt on tgbl_review was not tested; more shard-local training lowers MRR there (#37), and copies train 4–5 times the pairs, which fits but does not show it. Single precision on tgbl_review costs under 1% of the gap (#46).
+
+## #48 — 2026-12-31 — arXiv v1 drafted; what the independent read changed
+
+**Author's decisions (2026-12-31).** Sole author, as for the HPCC 2026 paper. Folder `arxiv/v1` holds the version submitted to arXiv; authors may be added later for a conference version. The author's earlier preprint (IEEEtran conference, arXiv:2612.39019) is the format reference. The author submits.
+
+**Draft.** `arxiv/v1/main.tex`: 8 pages, 24 references, no undefined references, no overfull boxes; `main.tex`, `main.bbl`, `figs/`, `tabs/` alone build the same PDF. Figures and tables come from `scripts/fig_*.py` and `scripts/tab_all.py`, which read `out/`. Reference metadata was checked against Crossref, arXiv or USENIX pages, except `word2vec`, which is taken over from the HPCC bibliography.
+
+**A reader who saw only the PDF** recomputed the ratios and recovered shares from the tables and found them consistent. The problems were in the wording. Changed after checking the raw data:
+- *Cross-shard edges are not at chance everywhere.* Engine, absolute MRR: 0.027–0.091 on reddit, 0.028–0.035 on wikipedia, but 0.073 / 0.136 / 0.140 on tgbl-review (P=4 / 32 / 128; chance 0.051), although the true destination beats foreign negatives in only 49–54% of the cases. Reason not known.
+- *Same-shard gains are partly an effect of the random negatives.* A same-shard destination beats foreign negatives in 87–100% of the cases, and at large P most random negatives are foreign. "Same-shard edges keep their quality" is about this ranking, not about ranking inside a shard, which was not measured.
+- *The cut share does not rank graphs.* Engine: reddit 0.647 at 57% cut, tgbl-review 0.718 at 68%.
+- *Shard size:* worded as "no sign that smaller shards cause a loss", because equal cut shares can stand for unequal parts of the MRR (#34).
+- *Training length (#37):* the conclusion is limited to P=1536, the only point where `global_randdrop` was run at equal updates.
+- *Repairs:* 48 options on each small graph, only two on tgbl-review; stated in the abstract.
+- *reddit:* 0.400 at 32 ranks is stated next to 0.647 at 64 in the abstract and conclusion.
+
+**New number: nodes not seen in training.** Share of test edges with at least one such node (70% training part, 80–100% test part): wikipedia 24.7%, reddit 4.2%, tgbl-review 33.8%. They keep a small random vector, METIS still assigns them a shard, and they count in all scores. Computed in the session, not kept as a script.
+
+**Left open in the draft.** Three statements in red need the author's confirmation: code availability, funding (KAKENHI 24K14920, taken over from the HPCC paper) and the use of AI. The paper says only that the HPCC paper's 384-rank score was not repeated (#43).
+
+## #49 — 2026-12-31 — Many METIS cuts per shard count: rule (written before the run)
+
+**Why.** Every result so far uses one METIS partition per P (#25, #34). The author asked for more evidence in the draft; this is the weakest point that existing tools can close today. Moving nodes at random (#34) also made cuts that no partitioner would make.
+
+**Runs.** `scripts/cuts.py`, output `out/cuts/`. Cut 0 is the partition used so far; cuts 1–9 come from METIS on randomly renumbered nodes (as `r1` in #36). Arm `local_drop`, settings as A2, test part, walks and initial vectors of seed 0, ratio to `global` of seed 0. reddit P = 8, 16, 32, 64, 128; wikipedia P = 32, 128. For tgbl-review only the cut shares are measured (P = 4, 32, 128, five cuts), without training. Cut 0 must repeat the A2 value of seed 0 in every digit.
+
+**Rules.**
+1. *Spread:* the standard deviation of the ratio over cuts is reported next to the one over seeds. If the value at P=32 on reddit lies outside the range of the other nine cuts, the dip in the sweep belongs to that cut and not to the number 32.
+2. *Real cuts:* at each P where the test cut share varies by at least 5 points, the rank correlation of the ratio with the share is at most −0.9 → "a worse cut costs quality" holds for METIS cuts too. Weaker → reported as it is.
+3. *Shard size:* reddit, all P together; at equal share (linear interpolation, where ranges overlap) larger P is lower by more than 0.05 → shard size matters after all.
+4. *Advice in the paper:* the cut share of the validation edges (70–80%) predicts that of the test edges to within 5 points for every cut on every graph; otherwise the advice is reworded.
+
+## #50 — 2026-12-31 — Many METIS cuts: quality follows the cut on reddit; the choice of the cut outweighs the seed
+
+Runs of #49, complete (85 cuts). Source: `out/cuts/*.jsonl`, `scripts/fig_cuts.py` prints every number below. Simulated, one seed. Cut 0 repeats the A2 value of seed 0 in every digit wherever it was trained.
+
+| Graph | P | cuts | test cut share | ratio, range | mean | std over cuts / seeds | rank corr. |
+|---|---|---|---|---|---|---|---|
+| reddit | 8 | 10 | 21.7–24.7% | 0.860–0.887 | 0.871 | 0.009 / 0.001 | −0.04 |
+| reddit | 16 | 10 | 32.1–36.7% | 0.779–0.833 | 0.800 | 0.018 / 0.003 | −0.85 |
+| reddit | 32 | 10 | 74.6–85.2% | 0.275–0.389 | 0.358 | 0.032 / 0.007 | −0.68 |
+| reddit | 64 | 10 | 49.6–57.3% | 0.606–0.698 | 0.669 | 0.026 / 0.004 | −0.93 |
+| reddit | 128 | 10 | 60.4–88.2% | 0.297–0.585 | 0.465 | 0.091 / 0.006 | −1.00 |
+| wikipedia | 32 | 10 | 37.9–39.8% | 0.952–0.963 | 0.958 | 0.004 / 0.004 | −0.33 |
+| wikipedia | 128 | 10 | 44.4–46.4% | 0.864–0.905 | 0.883 | 0.012 / 0.004 | −0.61 |
+| tgbl-review | 4, 32, 128 | 5 each | 67.5–67.8, 93.7–93.9, 98.0–98.1% | not trained | | | |
+
+**Rules.**
+1. *Spread:* reported. The value at P=32 used so far (0.362) lies inside the range of the ten cuts, so the dip belongs to P=32 on this graph.
+2. *Real cuts:* the share varies by ≥5 points at P=32, 64, 128. Met at 64 and 128, **not met at 32** (−0.68). Reported as it is.
+3. *Shard size:* the ranges overlap only for P=32 and 128, at two cuts; larger P is higher by 0.035 and 0.015. No sign that shard size matters, on two points.
+4. *Advice:* validation against test share: ≤3.3 points on reddit, ≤2.8 on tgbl-review, but up to 7.7 on wikipedia → **fails**, advice reworded. The training share is off by up to 32 points (wikipedia) and 31 (tgbl-review).
+
+**Post hoc** (not in the rules): over all 50 reddit cuts the rank correlation is −0.99, partly between shard counts. Taking the cut with the lowest validation share instead of cut 0 raises the ratio from 0.606 to 0.698 at P=64 (0.23 of the gap; against the mean cut 0.09) and from 0.397 to 0.585 at P=128 (0.31; against the mean cut 0.22). Cut 0 is the worst of the ten at P=64 and the best of the ten at P=128 on wikipedia, so single-cut values in A2–A7 carry this uncertainty.
+
+## #51 — 2026-12-31 — arXiv v1 extended to 10 pages; what the second independent read changed
+
+**Author's decisions.** No statement on code availability, no AI-use statement, JSPS KAKENHI 24K14920 stays. More evidence and drawings wanted, without padding.
+
+**Added:** `fig:protocol`, `fig:anchors` (drawings), `fig:length`, `fig:parts`, `fig:cuts`, `fig:arms`, `fig:trade`, `tab:wins`; AUC, seed spread and nodes per shard in `tab:abs`; read volume in `tab:repair`. All but `fig:cuts` (#50) come from runs already logged. Generators: `scripts/fig_{cuts,parts,arms,length,trade}.py`, `scripts/tab_all.py`.
+
+**Corrections after an independent read of the PDF** (reader had only the paper):
+- *Cause of the loss.* The draft credited local negatives alone. The 2×2 of #38 (reddit P=64, seed 0, validation) shows that dropping exactly the cross-shard pairs also costs 74% of the gap (0.706 → 0.509), local negatives alone 94% (→ 0.456). `global_randdrop` controls only for the number of pairs. Text, contribution and conclusion changed.
+- *Training length on tgbl-review.* Three epochs favour `global`: at P=4 on validation the ratio is 0.72 at three epochs and 0.82 when each arm has its own best length, so more than a third of the loss there is due to the length. Now stated. Affects the reading of #33, #35, #37 on this graph.
+- *wikipedia 98%* now carries the simulated 90% in abstract and introduction. Shard size: "no sign" in place of "do not". Repairs: 0.48 on the test part is given next to "none reaches half".
+- *HPCC restatement:* the effect of the leaked test edges is 36 points with merged ids and 20 with separate ids; 67.4% is named as the value that replaces 87%.
+- The third "evaluation choice" (a ratio without its reference) repeated §4.1 and was cut.
+
+## #52 — 2026-12-31 — All figures of the arXiv version redrawn in greyscale
+
+**Author's decision:** figures follow the rules for 研究会 manuscripts (`~/.claude/specs/REPORT.md` §3); the sync spec §9 now says so for every arXiv paper. Only the look changed: colours became greys, told apart by marker, line style, fill or hatch, in `scripts/exhibits.py` and the nine `scripts/fig_*.py`; the three TikZ drawings share one `\tikzset`. In `fig:loss` dashed lines now mark what is lost (was red); the caption says so. No number changed. Checked: R = G = B at every pixel of all pages.
+
+## #53 — 2026-12-31 — Greyscale redraw (#52) undone; the figures are in colour again
+
+**Author's decision:** the greyscale rule holds only for Japanese 研究会 manuscripts (`~/.claude/specs/REPORT.md` §3), not for arXiv papers. `main.tex`, the generators and the sync spec are back to their state before #52; every figure and page was compared pixel by pixel with the earlier coloured package. No number changed.
+
+## #54 — 2026-12-31 — Title of the arXiv version changed
+
+**Author's decision:** *The Quality Cost of Training Temporal Node Embeddings Without Cross-Shard Communication*, in place of *Where Communication-Free Partitioned Training Loses Quality: Temporal Walk Embedding from 4 to 128 Shards*. Reasons: the old title was long; "4 to 128" matched neither the engine on reddit (up to 64) nor the simulator (up to 1536); and walkers do move between ranks, only training exchanges nothing.
+
+## #55 — 2026-12-31 — Statements about other work checked against the papers; body numbers checked against raw data
+
+**Citations.** Each sentence that describes another work was compared with that paper's text. Not read in full: only the passages on the point at issue. Changed in `main.tex`:
+
+| Work | Before | Now |
+|---|---|---|
+| PyTorch-BigGraph | trains on pairs of partitions in turn | each machine trains on one pair at a time (disjoint pairs run in parallel) |
+| NOMAD | synchronizes vectors between machines | fetches the remote vectors a batch needs and sends updates back |
+| SPEED | drops edges between partitions | drops only edges between non-central nodes in different partitions |
+| temporal GNNs together | keep a memory or a network that is shared | train networks whose weights apply to every node |
+| Zhu et al. (pitfalls) | test edges on the *training* side inflate scores | test edges in the *input graph at test time* do; training targets left in the graph lower quality |
+| DGL-KE | reports no loss on Freebase | its authors state so for METIS over several machines (one of its measures, DistMult Hit@1, falls from 0.696 to 0.612 in their Table 7) |
+| Duong et al., Local2Global (§VI) | our code "follows the papers' descriptions", "a rotation" | copies neither exactly; the differences are named; the map is orthogonal, so it can include a reflection (`embkg/partition_lp.py`, `align`) |
+
+Confirmed without change: CTDNE, KnightKing, DistGER, TGL, DistTGL, MemShare, Kochsiek and Gemulla, Huang and Lee, PowerGraph, JODIE, EdgeBank, TGB, and the figures taken from the HPCC paper (2.5×, 384 ranks, 87–102%).
+
+**Numbers.** Values in the text that no exhibit shows were recomputed from `out/`: engine edge groups, win shares, engine-simulator differences, historical-negative ratios, the 33 points of A3, per-seed recoveries, the aligned options, the trade-off values. All agree with the text. No number changed. Not recomputed today, compared with the log only: shares of unseen nodes, chance levels, the 2×2 of #38, the cut-choice gains.
+
+## #56 — 2026-12-31 — Test edges with unseen nodes scored apart: rule (written before the run)
+
+**Why.** Four of five simulated reviewers (ARS review of the arXiv version) name the same rival explanation: a node that never occurs in the training part keeps a random vector and gets an arbitrary shard. Such edges are 24.7% of the test edges on wikipedia and 33.8% on tgbl-review, but 4.2% on reddit. They could produce (a) the gap between the training and the test cut share, and (b) the low MRR of the unpartitioned run on the edges that METIS cuts on wikipedia, and so the small loss there.
+
+**Runs.** `scripts/unseen.py`, output `out/unseen/`. Same walks, vectors, partitions and seeds as A2 (test part); no setting changes, only more scores are printed. The total MRR must repeat A2 in every printed digit. wikipedia P = 4, 128 and reddit P = 32, 64, five seeds each; tgbl-review: cut shares for P = 4, 32, 128, and seed 0 trained if time allows.
+
+**Rules.** "Seen" = both nodes occur in the training part.
+1. If the test cut share of the seen edges is within 10 points of the training cut share, the gap is due to new nodes, and the text says so. Otherwise both causes are named with their sizes.
+2. The ratio of the seen edges alone is reported next to the overall ratio. If it differs by more than 0.03, the paper gives both.
+
+## #57 — 2026-12-31 — Simulated review (ARS) of the arXiv version: what the existing runs answer, what the text now says
+
+**Review.** Five simulated reviewers, one model family, so no independent opinions and no calibrated verdict. Decision by the skill's rule: major revision; 12 required and 13 suggested changes, none of which needs a new experiment if the claims are narrowed. Decision package and letter: `arxiv/review/`. The acronym check could not read LaTeX; the reviewer claim check was not run, the points used were checked against raw data instead.
+
+**#56, result** (`scripts/unseen_summary.py`; every total repeats A2 in all printed digits).
+
+| Graph | P | Cut: train / test / test, seen nodes / test, unseen | Ratio, all | Ratio, seen nodes only |
+|---|---|---|---|---|
+| wikipedia | 4 | 5.1 / 28.0 / 11.8 / 77.5% | 0.989 | 0.989 |
+| wikipedia | 128 | 13.4 / 44.5 / 26.3 / 99.7% | 0.902 | 0.900 |
+| reddit | 32 | 78.3 / 78.6 / 77.7 / 98.8% | 0.362 | 0.358 |
+| reddit | 64 | 51.5 / 57.3 / 55.4 / 99.6% | 0.610 | 0.609 |
+| tgbl-review | 4 | 37.1 / 67.7 / 60.7 / 81.5% | — | — |
+| tgbl-review | 128 | 70.4 / 98.1 / 97.4 / 99.3% | — | — |
+
+Rule 1: within 10 points only on reddit and on wikipedia at P=4; both causes are named. Rule 2: the ratio moves by less than 0.01, so new nodes do not explain the loss. On wikipedia P=4, `global` scores 0.20 on cut seen edges against 0.83 on uncut ones, so METIS does cut edges that are harder to predict (0.086 before was mostly new nodes).
+
+**Shard size, second look at #34 (post hoc, `scripts/fig_cut.py`).** x = share of the `global` MRR that came from the cut edges. At equal x the curves for P = 4, 16, 64 lie within 0.03 on wikipedia; on reddit 4 and 16 within 0.03 and 64 higher by 0.03–0.07. Ratio minus (1 − x) over the 33 points: −0.003 to +0.173. The A2 runs at P = 32 and 128 fit. Exception: reddit P=8 lies 0.06 below the curve of P=4 and its same-shard edges keep 0.93. This replaces the caveat in #34 that equal cut shares may hide an effect of shard size.
+
+**Lower bound (post hoc, `scripts/bound.py`).** Over all 90 METIS runs, engine and simulator, the ratio is above one minus the cut share of the validation edges, by 0.054 to 0.559.
+
+**Re-cutting on reddit (#39).** The average of the ten cuts lies 0.16 of the gap above cut 0, as much as `r1` recovers. The gain may only come from leaving a bad cut.
+
+**Historical negatives.** Counted from chance, shard-only keeps 0.59 (historical) and 0.58 (random) on reddit at P=64, but 0.07 and 0.31 at P=32. New table `tab:hist`.
+
+**Text.** Abstract and conclusion rewritten; "no sign" of a shard-size effect replaced by the numbers above; both causes named with "one seed, reddit"; repairs "from one cut per graph"; four corrections of the HPCC figures and what remains of that paper; which shard a local negative comes from; reach of the small graphs; GraphVite and Cluster-GCN added (metadata from Crossref). Now 12 pages, 12 figures, 7 tables, 26 references. **Not done:** the reviewers' suggestion to narrow the title (the author chose it, #54) and to release code (author's decision). Experiments they ask for: plan, *For v2*.
+
+## #58 — 2026-12-31 — Second read of the revised text against `out/`: corrections to #57 and to the draft
+
+An independent check of all changed sentences. Seven points were right, confirmed against the raw data, and changed in the text:
+- *tgbl-review, P=128, training length.* Runs exist (`out/a2c`, `out/a2d`, test part, n=3): `local_drop` reaches 0.384 / 0.555 / 0.481 of the three-epoch `global` after 1 / 3 / 19 epochs. The common length favours `global` at P=4 only; the caveat beside the 57% is gone.
+- *"Nearly all of the loss on cross-shard edges"* holds on the engine. In the simulator, reddit P=8, same-shard edges carry 49% of the loss (13% at P=4 and 16).
+- *Lower bound (#57):* holds for the 90 `local_drop` runs at the final settings, not for every METIS run in `out/` (old large-batch update, `local_train` at 30 epochs).
+- *Repairs:* below one half on average; on reddit two of five seeds are at 0.501 and 0.502.
+- *Unseen nodes* score 0.03 on wikipedia but 0.08–0.11 on reddit, so not "near chance" there.
+- *Choosing the cut on wikipedia, P=128:* 0.879 against an average of 0.883, no gain. Cut 0, used everywhere else, is the best of the ten (0.905).
+
+**#56, tgbl-review, seed 0, P=128** (finished after #57; total repeats A2). Ratio 0.555 on all test edges, 0.497 on those with seen nodes only (0.172 / 0.347), 0.937 on those with an unseen node (0.096 / 0.103). By rule 2 the text gives both: new nodes hide a part of the loss there. The P=4 part of this run was still going when the package was made.
+
+## #59 — 2026-12-31 — The HPCC "87–102%" result is no longer mentioned in the arXiv version
+
+**Author's decision,** replacing the one in #20 (restate it in the new paper): the paper does not mention that result. Removed: the section that corrected it, `tab:restate` and its generator block, and the sentences in abstract, introduction, contributions, related work and conclusion. The protocol figure and §VII-B keep the partitioner leak as a general warning, with our own runs only: `local_all` 0.765 and `local_train` 0.568 on tgbl-review with separate ids (`out/a1/tgbl_review_split_s*.jsonl`, n=3, old update, batch 4096, 80/20), 1–2 points on the two smaller graphs. Now 11 pages, 12 figures, 6 tables. No other number changed.
+
+**Consequence.** The published range has no correction anywhere. The values that replace it stay in #12, #14, #15, #17, #18, #21.
+
+## #60 — 2026-12-31 — Citation check of the arXiv version
+
+ARS citation check, report in `arxiv/review/citation_check.md`: 40 in-text citations, 26 references, no orphans; metadata agree with Crossref, arXiv or USENIX; no retraction notice on Crossref. One sentence was wrong, on the remedy of Huang and Lee: each worker keeps the full neighbor lists of its own nodes, and the sparsified versions of the other subgraphs serve only for negatives. Corrected. Volume, pages and DOI added for EdgeBank and TGB, in place of their arXiv numbers. Two sentences shortened to keep 11 pages. No number changed.
+
+## #61 — 2026-12-31 — Text of the arXiv version shortened from 11 to 10 pages
+
+**Author's decision:** cut repetition, at most 10 pages. About 8,200 words became 6,900. All 12 figures and 6 tables, the abstract and every result stay; no number is new. Cut: repeated results in contributions, body and conclusion; overlap between scope, limitations and conclusion; text that repeated a table or caption. An independent comparison of both versions found eight places where a qualifier or a meaning was lost; all were restored.
+
+**No longer in the text** (still in the log): reddit P=128 over epochs (0.289 → 0.235, #31); the count of 298,589 ids that occur on both sides (#9); MRR of edges with unseen nodes (0.03, 0.08–0.11, #57); random-drop at P=4 as a sentence (still in `tab:cause`).
+
+**After #61, same day.** Page 10 had room, so what had been cut too far came back, until the page was full: the causes in the conclusion; the overlap of the two causes against Huang and Lee; that the cut share does not rank cuts that differ little; what cut and uncut edges lose; how to read the lower bound; the lower bound and the two evaluation choices as separate contributions (six again); the 298,589 shared ids; the coarse measure as a limit. 10 pages, no new number.

@@ -12,17 +12,18 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 - **Primary endpoint:** MRR on random negatives (author, log #32). Historical negatives do not measure quality on tgbl-review (`global` is below chance) and barely do on wikipedia; they stay as a second endpoint on reddit only (log #30).
 - **A2:** done (log #30–#35). In the simulator, on random negatives, the engine-like arm misses 0.95 on every graph at the largest P: wikipedia 0.902, reddit 0.390, tgbl-review 0.529. Edges inside a shard keep their quality, edges across shards keep 11–53%.
 - **Epochs**, chosen on the validation part by random-negative MRR: wikipedia 30, reddit 3, tgbl-review 3 (log #31).
-- **Dropped pairs on tgbl-review:** the loss is not a lack of training. At P=1536, 12% of the pairs chosen at random and repeated to the same number of updates reach 1.007, while the engine-like arm gets worse with more training (0.529 → 0.436). The loss comes from locality: local negatives and losing exactly the cross-shard pairs (log #37, which corrects #33 and #35).
-- **A3:** done (log #34). At fixed P, quality falls steadily as the cut gets worse; at an equal cross-shard share more shards do not hurt (they score slightly higher). Edges inside a shard keep 0.96–1.14 of the quality at every point. Across shards the embeddings are not comparable: a cross-shard positive beats a foreign negative half of the time, which is chance.
+- **Dropped pairs on tgbl-review:** the loss is not a lack of training. At P=1536, 12% of the pairs chosen at random and repeated to the same number of updates reach 1.007, while the engine-like arm gets worse with more training (0.529 → 0.436). The loss comes from locality: local negatives and losing exactly the cross-shard pairs (log #37, which corrects #33 and #35). At P=4 more than a third of the loss is due to the common length of three epochs, which favours `global` (log #51).
+- **A3:** done (log #34). At fixed P, quality falls steadily as the cut gets worse; at an equal share of the MRR carried by cut edges the shard count changes the ratio by at most 0.07 (log #57). Edges inside a shard keep 0.96–1.14 of the quality at every point. Across shards the embeddings are not comparable: a cross-shard positive beats a foreign negative half of the time, which is chance.
 - **Local negatives on tgbl-review:** enough on their own to cause a loss at every P (0.561–0.639); A2 is complete (log #35).
 - **A4:** done, negative (log #38, #39). None of 12 low-volume options recovers half of the gap. On the test part the chosen ones recover 0.16 (reddit), 0.16 (wikipedia) and 0.02 (tgbl-review). On reddit re-cutting once per epoch recovers 57% of the AUC gap; report both.
 - **A6, small graphs:** done on the Mac with the real engine (log #40, #41). It scores as the simulator does at every P > 1 (within 0.011 MRR), but its own one-rank reference is weaker, so its ratios are higher: reddit 0.987 / 0.855 / 0.400 / 0.647 at P=4 / 16 / 32 / 64, wikipedia 1.041 / 1.019 / 0.978 at P=4 / 32 / 128. Loss on cross-shard edges and the order over P hold; a loss above 5% on wikipedia does not. Numbers in the paper come from the engine.
 - **A6, tgbl-review:** the engine agrees with the simulator up to P=128: 0.718 / 0.634 / 0.571 at P=4 / 32 / 128 against 0.710 / 0.608 / 0.555 (log #42).
 - **A7:** done, negative (log #44–#47). Aligning the shards through shared anchors, the published remedy, lowers MRR on both small graphs in every seed; not run on tgbl-review. Copying 5% of the nodes as anchors, without a map, recovers 0.48 on reddit and 0.36 on wikipedia but makes tgbl-review worse (−0.16 at P=128, −0.33 at P=1536). None reaches half.
-- **Next:** the author decides on starting the arXiv v1 draft (December slot ends 2027-01-01 09:00 JST). The P=1536 engine run is put aside by the author. No experiment is running.
+- **Paper:** arXiv v1 is drafted in `arxiv/v1/` (`main.tex`, 10 pages, sole author; log #48, #50, #51; citations and numbers checked and revised after a simulated review, log #55–#57). No [CONFIRM] item is left: by the author's decision of 2026-12-31 there is no code-availability statement and no AI-use statement, and the JSPS grant stays. **Next:** the author submits `arxiv/v1/arxiv-v1.zip` with the values in `SUBMIT.md`; the December slot ends 2027-01-01 09:00 JST. The P=1536 engine run is put aside by the author. No experiment is running.
+- **METIS cuts:** done, simulated (log #49, #50). Ten cuts per P: on reddit the spread over cuts is 4–15 times the one over seeds (P=128: 0.297–0.585), quality follows the cut share where the cuts differ enough (rank correlation −1.00 at P=128, −0.68 at P=32), and the dip at P=32 holds for all ten cuts. Validation edges give the test cut share to within 8 points, training edges are off by up to 32.
 - **Found on the way:** the old large-batch update can produce artefacts, and local negatives fail on cross-shard test edges (log #14).
-- **Open:** D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue; artifact folder.
-- **Latest log entry:** #47.
+- **Open:** D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue.
+- **Latest log entry:** #61.
 
 ## To do
 
@@ -30,7 +31,7 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 
 - **Primary endpoint** — **decided:** random-negative MRR on all graphs, historical negatives on reddit only, chance level reported with both (log #32). The paper must say that the endpoint was changed after seeing the A2 results.
 
-- **HPCC 2026 "87–102%"** — **decided:** restated in the new paper only, no separate correction; required content in log #20. Replacement values, P=4, random-negative MRR ratio to `global` (log #12, #14, #15, #17):
+- **HPCC 2026 "87–102%"** — **decided** (2026-12-31, log #59, replaces log #20): the new paper does not mention this result, so it is not corrected anywhere for now. Replacement values, P=4, random-negative MRR ratio to `global` (log #12, #14, #15, #17):
 
   | Dataset | Published | No leakage, published training | No leakage, corrected training | Same, cross-shard pairs dropped (as the engine does) |
   |---|---|---|---|---|
@@ -51,7 +52,7 @@ This replaces the sweep in `../dnp/mpi/rw-temporal/next_paper_plan.md`, whose "n
 
 **Rules for every run**
 - Partition, walks, vocabulary and tuning see training edges only. Split by time 70/10/20: train / validation / test. Test is read once per configuration.
-- Same walks, pairs, initial vectors and evaluation negatives in every arm of a seed; compare paired by seed. METIS gives one partition per P for all seeds, so the seed spread leaves out partition variation (log #25).
+- Same walks, pairs, initial vectors and evaluation negatives in every arm of a seed; compare paired by seed. METIS gives one partition per P for all seeds, so the seed spread leaves out partition variation (log #25); measured separately in log #50.
 - Report MRR *and* AUC with their chance level. Primary endpoint: MRR on random negatives; historical negatives on reddit only (log #32).
 - 5 seeds on wikipedia and reddit, 3 on tgbl-review; mean ± std with n, and the paired test in the log.
 - x-axis: nodes per shard and measured cross-pair rate, not P alone.
@@ -81,6 +82,18 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 - Rule: continue only if the mixed walk beats *concatenation* in at least 8 of 10 splits. If not, Track B stops, and automatic α/β tuning stops with it.
 - FastRP and node2vec get the same attributes, or the comparison is not reported.
 
+### For v2 (asked for by the simulated review, log #57)
+
+1. The test of both causes (`local negatives` against `cross-shard pairs dropped`) with five seeds, on the test part, on wikipedia too, and at a second P on reddit.
+2. Negatives from the shard of the second node, the rule of PyTorch-BigGraph, as a further arm.
+3. The two chosen repairs from several cuts, and combined with the best cut; copies on tgbl-review at an equal number of trained pairs.
+4. Why the one-rank engine is weaker: simulator with uniform negatives, with a constant rate; more walks for the engine.
+5. Walks per node of the engine at 128 ranks on tgbl-review; `random-drop` between 12% and 16% of the pairs (jump from 0.81 to 0.37).
+6. Cut share, then training, with the walk-weighted partitioner of the HPCC paper.
+7. A mixed list of historical and random negatives of fixed length, as in TGB.
+8. One larger graph; time of METIS and of training next to quality on the same graph.
+9. Alignment at 4 or 8 large shards; loss per source node; a control with static walks.
+
 ### Dropped or deferred
 
 - Node classification on airport with continent or country layers: leakage (log #4).
@@ -97,9 +110,9 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 
 ### Artifact structure and page budget
 
-**Status: proposed outline, waiting for the author.** Nothing here is a settled claim. Assumed until decided: research paper in English, IEEE two-column, 8 pages with references. Venue criteria are not applied because no venue is set.
+**Status: drafted as arXiv v1 (log #48).** The table of sections below is the outline as planned; the draft in `arxiv/v1/main.tex` is the current structure. Layout follows the author's earlier preprint (IEEEtran conference). `fig:volume` became `fig:repair` and `tab:repair`; `tab:abs` was added. No conference venue is set yet.
 
-**Working title.** *Where Communication-Free Partitioned Training Loses Quality: Temporal Walk Embedding from 4 to 128 Shards*
+**Title** (author, 2026-12-31, log #54). *The Quality Cost of Training Temporal Node Embeddings Without Cross-Shard Communication*
 
 **Question.** A temporal walk embedder can avoid all embedding traffic by training each shard alone. What does that cost in link-prediction quality as the graph is split further, which edges pay, and can a little communication buy it back?
 
@@ -111,7 +124,7 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 |---|---|---|---|---|
 | **K1** | On the real MPI engine the ratio to a one-rank run falls to 0.40 and 0.65 on reddit (32 and 64 ranks) and 0.57 on tgbl-review (128 ranks), and stays at 0.98 on wikipedia (128 ranks) | #41, #42 | STRONG for these graphs, n=5/5/3 | three graphs; weak one-rank reference; nothing measured on the engine above 128 |
 | **K2** | The loss sits on test edges that cross shards: same-shard edges keep at least all of their quality on the engine, cross-shard edges keep 10–54% | #31, #34, #41, #42 | STRONG, three graphs | whether this is just "different embedding spaces" (known, #43) |
-| **K3** | In the simulator on two small graphs, at a fixed shard count, quality falls steadily as the cut gets worse, and more shards at an equal cut share do not lower it | #34 | BOUNDARY | random node moves are not real cuts; no third graph |
+| **K3** | In the simulator on two small graphs, at a fixed shard count, quality falls steadily as the cut gets worse, and more shards at an equal cut share do not lower it | #34, #50 | BOUNDARY | METIS cuts confirm it at P=64 and 128 on reddit, not clearly at 32; no third graph |
 | **K4** | On tgbl-review the loss is not a lack of training: 12% of the pairs at matched updates reach 1.01 with global negatives, while shard-only training drops from 0.53 to 0.44 | #37 | BOUNDARY, one graph, simulator, n=3 | baseline not monotone in training (#33) |
 | **K5** | No repair tested recovers half of the MRR gap on any of three graphs in the simulator. Twelve options under 10% of the full volume recover 2–16% on the test part. Aligning shards through shared anchors lowers MRR on the two small graphs. Copying 5% of the nodes into the shards recovers 48% on reddit and 36% on wikipedia, and lowers MRR on tgbl-review | #38, #39, #47 | BOUNDARY | alignment not run on tgbl-review and is our own implementation; on reddit AUC recovers 55–59% where MRR does not |
 | **K6** | Three evaluation choices hide or distort the loss: a partitioner that saw test edges, historical negatives scored below chance on tgbl-review, and a ratio without its absolute reference | #12, #15, #17, #30, #41 | STRONG for the first two | our own earlier paper made the first one; say so plainly |
@@ -134,10 +147,9 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 Total 8.6 pages, over by more than half a page. First candidates to shorten, least valuable first: §4.3, `tab:cause` into text, §3.1.
 
 **Must appear in the text**
-- The restatement of the HPCC range, with the points listed in log #20 (§4.4).
 - That the primary endpoint was changed after seeing results (§3.4, log #32).
 - Absolute scores next to every ratio (log #41).
-- One METIS partition per P; the spread over seeds leaves out partition variation (§7).
+- One METIS partition per P in the main runs; the spread over cuts is measured in simulation only (§5.1, §7, log #50).
 - "Simulated" on every simulator series.
 
 **Undone but expected** (ordered by value)
@@ -152,12 +164,110 @@ Total 8.6 pages, over by more than half a page. First candidates to shorten, lea
 2. Venue, page limit, deadline.
 3. Title and lead: the loss and its cause (as above, recommended), or the evaluation pitfalls (K6) as the lead.
 4. HPCC's "quality holds at cluster scale" rests on historical negatives on tgbl-review: measure the chance level of that version first (recommended, short), then decide whether to restate it too (log #43).
-5. Location of the paper folder.
+5. Location of the paper folder: decided, `arxiv/v1` (log #48).
 
 ## Results
 
-One entry per artifact id (`fig:x` / `tab:x` / `§x`), each with a claim block (spec §4) and a reproduction block (spec §2).
-No entries yet.
+One entry per artifact id, each with a claim block (spec §4) and a reproduction block (spec §2).
+Figure and table generators share `scripts/exhibits.py`; run all of them after any new result, then rebuild (`pdflatex`, `bibtex`, `pdflatex` twice in `arxiv/v1`, intermediates deleted first).
+
+### fig:loss — what shard-only training leaves out (§1)
+
+**Claim.** None; a drawing of the method. TikZ inside `main.tex`.
+
+### fig:sweep — ratio over the number of shards (§4.1)
+
+**Claim.** On the engine the ratio is 0.978 on wikipedia (128 ranks), 0.647 on reddit (64) and 0.571 on tgbl-review (128) · **Backing:** log #31, #41, #42 · **Strength:** STRONG for these graphs · **Reviewer will probe:** three graphs; weak one-rank reference; one METIS cut per P here, spread over cuts in `fig:cuts`
+
+**Reproduction.** Raw numbers: log #31, #41, #42. Data-gen: commands in log #29–#31 (`embkg/partition_lp.py`, `out/a2`, `out/a2b`, `out/a2c`) and `scripts/a6_engine.py` (log #40–#42, `out/a6`). Generator: `.venv/bin/python scripts/fig_sweep.py` — PARSES → `arxiv/v1/figs/sweep.pdf`, wired at `fig:sweep`.
+
+### tab:abs — absolute scores next to every ratio (§4.1)
+
+**Claim.** Engine and simulator agree within 0.011 MRR at every P > 1 measured on both · **Backing:** log #31, #41, #42 · **Strength:** STRONG · **Reviewer will probe:** why the engine is weaker at one rank (not tested)
+
+**Reproduction.** Raw numbers: log #31, #41, #42. Data-gen: commands in log #29–#31 (`embkg/partition_lp.py`, `out/a2`, `out/a2b`, `out/a2c`) and `scripts/a6_engine.py` (log #40–#42, `out/a6`). Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/abs.tex`, wired at `tab:abs`.
+
+### fig:edges — same-shard and cross-shard edges (§4.3)
+
+**Claim.** On the engine, same-shard edges keep all of their MRR and cross-shard edges 10–54% · **Backing:** log #41, #42 · **Strength:** STRONG, three graphs · **Reviewer will probe:** known effect of separate vector spaces; the paper says so
+
+**Reproduction.** Raw numbers: log #41, #42. Data-gen: `scripts/a6_engine.py`, `*_ref.jsonl` in `out/a6`. Generator: `.venv/bin/python scripts/fig_edges.py` — PARSES → `arxiv/v1/figs/edges.pdf`, wired at `fig:edges`.
+
+### tab:data — graphs and settings (§3.2)
+
+**Claim.** Repeated test edges: 61.2 / 84.3 / 0.1% · **Backing:** log #30, #31, #41 · **Strength:** STRONG · **Reviewer will probe:** —
+
+**Reproduction.** Raw numbers: log #30, #31, #41. Data-gen: none, loads the graphs. Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/data.tex`, wired at `tab:data`.
+
+### fig:cut — cut quality at a fixed number of shards (§5.2)
+
+**Claim.** Simulated, two smaller graphs, P = 4, 16, 64: the ratio falls with every worse cut; at an equal share of the MRR carried by cut edges the shard count changes it by at most 0.07 (one exception at P=8 on reddit named in the text) · **Backing:** log #34, #57 · **Strength:** BOUNDARY · **Reviewer will probe:** random moves are not real cuts; no third graph
+
+**Reproduction.** Raw numbers: log #34. Data-gen: `--move`, `out/a3` (log #32). Generator: `.venv/bin/python scripts/fig_cut.py` — PARSES → `arxiv/v1/figs/cut.pdf`, wired at `fig:cut`.
+
+### tab:cause — amount of training against locality (§5.4)
+
+**Claim.** Simulated, tgbl-review: at equal updates 12% random pairs reach 1.007, shard-only falls to 0.436 at P=1536 · **Backing:** log #33, #35, #37 · **Strength:** BOUNDARY, one graph, n=3 · **Reviewer will probe:** baseline not monotone in training
+
+**Reproduction.** Raw numbers: log #33, #35, #37. Data-gen: `out/a2c`, `out/a2d`. Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/cause.tex`, wired at `tab:cause`.
+
+### fig:repair — all repairs on the validation part (§6.2)
+
+**Claim.** Simulated, reddit P=64 and wikipedia P=128: none of the 48 options recovers half of the MRR gap · **Backing:** log #38, #45, #47 · **Strength:** BOUNDARY · **Reviewer will probe:** own alignment code; not run on tgbl-review
+
+**Reproduction.** Raw numbers: log #38, #45, #47. Data-gen: `--recover`, `out/a4`, `out/a7`. Generator: `.venv/bin/python scripts/fig_repair.py` — PARSES → `arxiv/v1/figs/repair.pdf`, wired at `fig:repair`.
+
+### tab:repair — chosen repairs on the test part (§6.2)
+
+**Claim.** Simulated: cheap options recover 0.02–0.16; copying 5% of the nodes recovers 0.48 on reddit and 0.36 on wikipedia and lowers MRR on tgbl-review · **Backing:** log #39, #47 · **Strength:** BOUNDARY · **Reviewer will probe:** AUC on reddit recovers more than half; reported in the text
+
+**Reproduction.** Raw numbers: log #39, #47. Data-gen: `--recover`, `out/a4`, `out/a7` (tgbl-review copies in float32, log #46). Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/repair.tex`, wired at `tab:repair`.
+
+### fig:protocol, fig:anchors — drawings of the protocol (§3.2) and of copied anchors (§6.1)
+
+**Claim.** None; TikZ inside `main.tex`.
+
+### fig:length — MRR over training length (§4.2)
+
+**Claim.** Simulated, validation part: longer training does not close the gap; at each rule's own best length the ratio is 0.90 (wikipedia, P=128), 0.41 (reddit, P=128), 0.82 (tgbl-review, P=4) · **Backing:** log #31 · **Strength:** BOUNDARY, n=3 · **Reviewer will probe:** tgbl-review only at P=4
+
+**Reproduction.** Raw numbers: log #31. Data-gen: `out/epochs` (log #31). Generator: `.venv/bin/python scripts/fig_length.py` — PARSES → `arxiv/v1/figs/length.pdf`, wired at `fig:length`.
+
+### fig:parts — MRR split into the parts from same-shard and cross-shard edges (§4.3)
+
+**Claim.** On the engine, the cut edges carry 0.067 of 0.536 on wikipedia (128 ranks) and 0.466 of 0.649 on reddit (32 ranks) before partitioning · **Backing:** log #41, #42 · **Strength:** STRONG, three graphs · **Reviewer will probe:** an exact split, no new measurement
+
+**Reproduction.** Raw numbers: log #41, #42. Data-gen: `scripts/a6_engine.py`, `*_ref.jsonl` in `out/a6`. Generator: `.venv/bin/python scripts/fig_parts.py` — PARSES → `arxiv/v1/figs/parts.pdf`, wired at `fig:parts`.
+
+### tab:wins — single comparisons by shard of the destination and of the negative (§4.3)
+
+**Claim.** A cross-shard destination beats a foreign negative in half of the cases on every graph, and loses to the own shard · **Backing:** log #34, #41, #42 · **Strength:** STRONG, three graphs · **Reviewer will probe:** known effect of separate vector spaces
+
+**Reproduction.** Raw numbers: log #34, #41, #42. Data-gen: `out/a2*`, `out/a6`. Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/wins.tex`, wired at `tab:wins`.
+
+### fig:cuts — ten METIS cuts per shard count; cut share known in advance (§5.1)
+
+**Claim.** Simulated, reddit: the ratio follows the cut share, and the choice of the cut outweighs the seed; validation edges estimate the test cut share to within 8 points, training edges only to within 32 · **Backing:** log #50 · **Strength:** BOUNDARY, one seed · **Reviewer will probe:** not clear at P=32 and on wikipedia, where cuts are alike; engine not run on several cuts
+
+**Reproduction.** Raw numbers: log #50. Data-gen: `../dnp/mpi/rw-temporal/.venv_part/bin/python scripts/cuts.py <dataset> --parts … [--no-train]` (log #49), `out/cuts`. Generator: `.venv/bin/python scripts/fig_cuts.py` — PARSES → `arxiv/v1/figs/cuts.pdf`, wired at `fig:cuts`.
+
+### fig:arms — one change at a time (§5.3)
+
+**Claim.** Simulated, two smaller graphs: local negatives alone cause nearly the whole loss, random dropping of as many pairs costs at most 0.10 · **Backing:** log #31 · **Strength:** BOUNDARY · **Reviewer will probe:** the 2×2 on reddit in the text is one seed on validation (log #38)
+
+**Reproduction.** Raw numbers: log #31. Data-gen: `out/a2*` (log #29–#31). Generator: `.venv/bin/python scripts/fig_arms.py` — PARSES → `arxiv/v1/figs/arms.pdf`, wired at `fig:arms`.
+
+### tab:hist — random against historical negatives (§7.2)
+
+**Claim.** Simulated: with historical negatives the ratio on reddit is closer to one (0.87 against 0.61 at P=64), and on tgbl-review `global` is below chance · **Backing:** log #30, #57 · **Strength:** STRONG for these graphs · **Reviewer will probe:** no mixed list of fixed length
+
+**Reproduction.** Raw numbers: log #30. Data-gen: `out/a2*`; chance levels from `scripts/chance_level.py`, HARDCODED in the generator. Generator: `.venv/bin/python scripts/tab_all.py` — PARSES → `arxiv/v1/tabs/hist.tex`, wired at `tab:hist`. The split by unseen nodes (§4.3, §7.1): `scripts/unseen.py`, `scripts/unseen_summary.py`; the lower bound (§7.1): `scripts/bound.py`.
+
+### fig:trade — every repair as same-shard against cross-shard MRR (§6.2)
+
+**Claim.** Simulated, validation part: most repairs raise cross-shard MRR at the price of same-shard MRR · **Backing:** log #38, #47 · **Strength:** BOUNDARY · **Reviewer will probe:** own alignment code
+
+**Reproduction.** Raw numbers: log #38, #47. Data-gen: `--recover`, `out/a4`, `out/a7`. Generator: `.venv/bin/python scripts/fig_trade.py` — PARSES → `arxiv/v1/figs/trade.pdf`, wired at `fig:trade`.
 
 <!-- Entry template
 ### fig:x — <short name> (§N)

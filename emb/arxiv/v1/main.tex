@@ -1,0 +1,781 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks,pdfauthor={Yao Hu},pdftitle={The Quality Cost of Training Temporal Node Embeddings Without Cross-Shard Communication}]{hyperref}
+
+\makeatletter
+\newcommand{\tabinput}[1]{\@@input #1 }
+\makeatother
+\newcommand{\arm}[1]{\textsc{#1}}
+
+\begin{document}
+
+\title{The Quality Cost of Training Temporal Node\\Embeddings Without Cross-Shard Communication}
+
+\author{
+\IEEEauthorblockN{Yao Hu}
+\IEEEauthorblockA{Information Technology Center, The University of Tokyo, Japan\\hu@cc.u-tokyo.ac.jp}
+}
+
+\maketitle
+
+\begin{abstract}
+A distributed node-embedding system can remove all embedding traffic by training each shard of the graph alone.
+Pairs of nodes in different shards are dropped, and negative samples come only from the local shard.
+We measure what this costs in link prediction against random negatives, for skip-gram embeddings of time-respecting walks and METIS partitions.
+On an MPI engine with one process per shard, the cost depends on the graph, and test edges that cross shards pay nearly all of it.
+There, the mean reciprocal rank (MRR) at 128 shards is 98\% of a one-process run on wikipedia (90\% in simulation, against a stronger reference).
+On tgbl-review it is 57\%, and on reddit it is 40\% at 32 shards and 65\% at 64.
+A simulator isolates causes on the two smaller graphs.
+The loss there follows the share of the MRR that the cut edges carried before partitioning, and at an equal share the number of shards changes the ratio by at most 0.07.
+In a one-seed test on reddit, local negatives and the missing cross-shard pairs each cause most of the loss alone, so restoring only one of them helps little.
+We also simulate 48 repairs from one partition per graph.
+None recovers half of the lost MRR on average on these two graphs: the best recovers 48\% on reddit, and the same setting does harm on tgbl-review.
+In all shard-only runs with our final settings and METIS partitions, the MRR ratio stayed above one minus the cut share of recent held-out edges, which can be measured before training.
+\end{abstract}
+
+\begin{IEEEkeywords}
+node embedding, temporal graphs, random walks, graph partitioning, distributed training, negative sampling, link prediction
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+Node embeddings give every node of a graph a short vector that later tasks, such as link prediction, can use.
+A common way to train them is to sample random walks and to apply the skip-gram model with negative sampling to the walks~\cite{deepwalk,node2vec,word2vec}.
+On a temporal graph, the walks follow edges in time order~\cite{ctdne}.
+
+When the graph and the vectors are split over many processes, a training pair can need a vector that another process holds.
+So can a negative sample.
+Fetching these vectors and returning their gradients is expensive.
+In our earlier paper~\cite{hu-hpcc2026}, an exchange of remote vectors made training on a larger graph up to 2.5 times slower at 32 compute nodes.
+That paper therefore removed the exchange: each process trains only on pairs whose two nodes it owns and draws negatives only from its own nodes.
+We call this \emph{shard-only} training.
+
+Shard-only training ignores part of the data (Fig.~\ref{fig:loss}).
+A pair that crosses two shards is dropped, and a node never meets a negative sample from another shard.
+This paper asks what that costs in quality as the number of shards grows, which edges pay for it and why, and whether a little communication or memory can buy the quality back.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,
+  nd/.style={circle,draw,inner sep=0pt,minimum size=4.2mm,fill=white},
+  far/.style={circle,draw,inner sep=0pt,minimum size=4.2mm,fill=white}]
+\draw[rounded corners=3pt,fill=NavyBlue!7,draw=NavyBlue] (0,0) rectangle (3.55,2.45);
+\draw[rounded corners=3pt,fill=BurntOrange!9,draw=BurntOrange] (4.75,0) rectangle (8.3,2.45);
+\node[anchor=north west,NavyBlue] at (0.05,2.42) {shard 1};
+\node[anchor=north east,BurntOrange!80!black] at (8.25,2.42) {shard 2};
+\node[nd] (u) at (2.95,1.55) {$u$};
+\node[nd] (a) at (1.75,1.85) {$a$};
+\node[nd] (n) at (1.75,0.95) {$n$};
+\node[nd] (v) at (5.35,1.55) {$v$};
+\node[nd] (b) at (6.6,1.85) {$b$};
+\node[far] (m) at (6.6,0.95) {$m$};
+\draw[thick] (u)--(a);
+\draw[thick] (v)--(b);
+\draw[dotted,thick] (u)--(n);
+\draw[thick,dashed,red!75!black] (u)--node[above,align=center]{pair\\dropped}(v);
+\draw[dotted,thick,red!75!black] (u) to[out=-50,in=200] (m);
+\node[red!75!black,align=center] at (4.15,1.12) {never\\drawn};
+\draw[thick] (0.25,-0.32)--(0.8,-0.32) node[right]{trained pair};
+\draw[dotted,thick] (2.75,-0.32)--(3.3,-0.32) node[right]{negative sample};
+\draw[thick,red!75!black] (5.6,-0.32)--(6.15,-0.32);
+\node[right] at (6.15,-0.32) {lost (either kind)};
+\end{tikzpicture}
+\caption{What shard-only training leaves out for a node $u$. Solid lines are trained pairs and dotted lines are negative samples. Red marks what is lost: a pair across shards (dashed) and a negative from another shard (dotted).}
+\label{fig:loss}
+\end{figure}
+
+We answer with the MPI engine of the earlier paper and with a simulator that can change one factor at a time.
+Results from the simulator are marked as simulated.
+Two of the three graphs have only about ten thousand nodes and serve as small controlled cases.
+Whether the causes and repairs found on them carry over to graphs that need a cluster is open.
+The contributions are as follows.
+\begin{enumerate}
+\item We measure the cost on the engine. At 128 ranks, the mean reciprocal rank (MRR) is 0.98 of that of a one-rank run on wikipedia (0.90 in simulation) and 0.57 on tgbl-review. On reddit it is 0.40 at 32 ranks and 0.65 at 64 (Section~\ref{sec:shards}).
+\item We locate the loss. On the engine, nearly all of it sits on test edges that cross shards. In simulation on the two smaller graphs, it follows the share of the MRR that these edges carried without partitioning, and the number of shards matters little at an equal share (Sections~\ref{sec:edges} and~\ref{sec:cause}).
+\item We confirm that local negatives and lost pairs both hurt, as known for graph neural networks~\cite{huanglee}. New is that they overlap: in a one-seed test on reddit, each alone causes most of the loss (Section~\ref{sec:causes}).
+\item We simulate 48 repairs on the two smaller graphs, from one partition each. None recovers half of the lost MRR on average over seeds, and the best one, with 0.48 on reddit, lowers the MRR on tgbl-review (Section~\ref{sec:repair}).
+\item We give a check to run before training: the cut share of recent held-out edges. It predicts the cut of the test edges and gave a lower bound on the MRR ratio in all our shard-only METIS runs with the final settings (Section~\ref{sec:discussion}).
+\item We describe two evaluation choices that hide the loss: a partitioner that sees the test edges, and historical negatives without a chance level (Section~\ref{sec:discussion}).
+\end{enumerate}
+
+\section{Background and Related Work}
+\label{sec:related}
+
+\subsection{Skip-Gram on Temporal Walks}
+
+DeepWalk~\cite{deepwalk} and node2vec~\cite{node2vec} treat random walks as sentences and nodes as words.
+Skip-gram with negative sampling~\cite{word2vec} then trains two vectors per node.
+Two nodes that are close in a walk form a positive pair, and randomly drawn nodes serve as negatives.
+CTDNE~\cite{ctdne} restricts the walks to edges in time order.
+We study embeddings of this kind: each node gets one vector, which does not change after training.
+
+\subsection{Distributed Embedding Systems}
+
+KnightKing~\cite{knightking} distributes the walks but not the training.
+PyTorch-BigGraph~\cite{pbg} partitions the nodes, and each machine trains on one pair of partitions at a time.
+GraphVite~\cite{graphvite} does the same on GPUs.
+Both draw negatives only from the partitions at hand, but they visit all pairs of partitions, so no training pair is lost.
+DistGER~\cite{distger} synchronizes vectors between machines, those of frequent nodes more often.
+NOMAD~\cite{nomad} fetches the remote vectors that a batch needs and sends their updates back.
+Our earlier engine~\cite{hu-hpcc2026} exchanges none.
+
+For temporal graph neural networks, TGL~\cite{tgl} and DistTGL~\cite{disttgl} scale training over GPUs.
+SPEED~\cite{speed} replicates the most central nodes and drops edges between other nodes in different partitions.
+MemShare~\cite{memshare} shares the memory of a small set of nodes between machines and GPUs.
+The weights of these networks apply to every node, whereas each vector here belongs to one node.
+
+\subsection{Known Effects of Training on Parts}
+
+Several effects of partitioned training are known, and we do not claim them as new.
+For knowledge graphs, DGL-KE~\cite{dglke} draws negatives from the local METIS partition and describes them as harder ones.
+Its authors state that METIS partitioning over several machines costs no accuracy on Freebase.
+Kochsiek and Gemulla~\cite{kochsiek} find that local sampling with a static partition often hurts quality, and that partitioning again between epochs avoids the large losses.
+For graph neural networks, Huang and Lee~\cite{huanglee} show that both the lost graph information and the local negatives degrade link prediction.
+In their remedy, each worker keeps the full neighbor lists of its own nodes and also draws negatives from sparsified versions of the other subgraphs.
+Cluster-GCN~\cite{clustergcn} trains on METIS clusters without the edges between them and puts several clusters in one batch to restore some of these edges.
+
+Parts that are trained apart also end up in different vector spaces.
+Duong et al.~\cite{duong} and Local2Global~\cite{local2global} therefore let the parts share some nodes and align them after training.
+Graph systems replicate nodes as well: the vertex cuts of PowerGraph~\cite{powergraph} spread a node of high degree over several machines.
+None of these studies tells a user of walk-based temporal embedding what to expect.
+
+\subsection{Evaluating Link Prediction}
+
+Random negatives can be easy, and historical negatives, pairs that were linked before, are harder~\cite{edgebank}.
+The Temporal Graph Benchmark~\cite{tgb} ranks each test edge against a mix of both and reports the MRR.
+If a graph neural network still finds the test edges in its input graph, the scores are inflated~\cite{pitfalls}.
+Section~\ref{sec:discussion} shows a related case, where the test edges enter through the partitioner.
+
+\section{What Is Measured, and How}
+\label{sec:method}
+
+\subsection{Engine and Simulator}
+
+The \emph{engine} is the MPI program of the earlier paper, used without changes.
+METIS~\cite{metis} assigns every node to one of $P$ shards, and each rank, that is, each MPI process, owns one shard.
+The earlier paper also has a partitioner that weights each edge by how often pilot walks use it; all results here use plain METIS.
+A walker that leaves a shard moves to the rank that owns its next node, but no embedding vector ever moves.
+We run up to 128 ranks on one machine, and up to 64 on reddit.
+Quality depends on the number of ranks and not on the network, so we report no running times.
+
+The \emph{simulator} is a single-process Python program.
+It generates the walks on the whole training graph and then applies one of four training rules.
+\begin{itemize}
+\item \arm{Global} uses all pairs and draws negatives from all nodes. It stands for training without partitioning.
+\item \arm{Shard-only} drops the pairs that cross shards and draws negatives from the shard of the first node of the pair. This is the engine's rule, up to the differences below.
+\item \arm{Local-negatives} keeps all pairs but draws negatives from the shard of the first node. PyTorch-BigGraph would use the shard of the second node, a rule we did not test.
+\item \arm{Random-drop} drops as many pairs as \arm{shard-only}, but at random, and draws negatives from all nodes.
+\end{itemize}
+
+Engine and simulator differ in several details, and we did not tune the simulator to match the engine.
+The engine draws negatives uniformly, while the simulator draws them with probability proportional to frequency to the power 0.75.
+The engine trains each pair in one direction and only along the part of a walk that stays on one rank.
+If a walk leaves a shard and returns, pairs across the gap are lost in the engine but kept by \arm{shard-only}.
+The engine updates pair by pair with a constant learning rate of 0.025 and makes one pass over its walks, which start at random nodes.
+The simulator uses batches of 256 pairs, lowers the rate from 0.025 with each epoch, and repeats epochs over five walks from every node.
+
+Both use 64 dimensions, a window of 5, five negatives per pair and walks of up to 11 nodes.
+The simulator draws the initial vectors uniformly from $\pm 1/128$ per component, and partitions come from PyMetis 2023.1.1.
+
+\subsection{Data and Protocol}
+
+Table~\ref{tab:data} lists the graphs.
+The first two contain one month of Wikipedia edits and Reddit posts~\cite{jodie}, and tgbl-review contains product reviews from the Temporal Graph Benchmark~\cite{tgb}.
+Its source file numbers users and products from the same range: 298{,}589 numbers occur both as a source and as a destination.
+Read as one set of nodes, as in the earlier paper and in the 352{,}637 nodes listed by the benchmark, these numbers merge unrelated users and products.
+Here they are kept apart, which gives 651{,}226 nodes.
+Since our split and negatives differ from those of the benchmark as well, our scores cannot be compared with its published ones.
+
+\begin{table}[tb]
+\caption{Graphs. Repeated: share of the test edges that already occur in the training part. Epochs: simulator. Walks: engine, per node.}
+\label{tab:data}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Graph & Edges & Nodes & Repeated & Epochs & Walks \\
+\midrule
+\tabinput{tabs/data}\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,>={Latex[length=1.5mm,width=1.2mm]},
+  bx/.style={draw,rounded corners=1.5pt,align=center,inner sep=2.5pt,minimum height=6.5mm,fill=white}]
+\filldraw[fill=NavyBlue!12,draw=NavyBlue] (0,0) rectangle (5.6,0.5);
+\filldraw[fill=OliveGreen!12,draw=OliveGreen] (5.6,0) rectangle (6.5,0.5);
+\filldraw[fill=BurntOrange!15,draw=BurntOrange] (6.5,0) rectangle (8.4,0.5);
+\node at (2.8,0.25) {training edges, 70\%};
+\node at (6.05,0.25) {10\%};
+\node at (7.45,0.25) {test, 20\%};
+\draw[->] (0,0.68)--(8.4,0.68) node[midway,above,inner sep=1.5pt]{time};
+\node[bx] (cut) at (1.0,-0.85) {METIS cut\\into $P$ shards};
+\node[bx] (walk) at (3.7,-0.85) {time-respecting\\walks};
+\node[bx] (ch) at (6.05,-0.85) {settings\\chosen};
+\node[bx] (tr) at (2.4,-2.05) {training: engine or simulator};
+\node[bx] (ev) at (6.6,-2.05) {ranking of each test edge\\against 100 random nodes};
+\draw[->] (1.0,0)--(cut);
+\draw[->] (3.7,0)--(walk);
+\draw[->] (6.05,0)--(ch);
+\draw[->] (cut)--(cut|-tr.north);
+\draw[->] (walk)--(walk|-tr.north);
+\draw[->] (tr)--node[above,inner sep=1pt]{vectors}(ev);
+\draw[->] (7.7,0)--(7.7,0|-ev.north);
+\node[align=center] at (6.6,-2.85) {same-shard and cross-shard\\edges scored apart};
+\draw[->,dashed,red!75!black] (7.1,0)--(7.1,-0.22)--(-0.25,-0.22)--(-0.25,-0.85)--(cut);
+\node[red!75!black,anchor=west,align=left] at (-0.3,-2.85) {dashed: a leak to avoid, test edges\\seen by the partitioner; absent here};
+\end{tikzpicture}
+\caption{Protocol. Everything that shapes the vectors uses training edges only.}
+\label{fig:protocol}
+\end{figure}
+
+Fig.~\ref{fig:protocol} shows the protocol.
+The edges are sorted by time and split into 70\% for training, 10\% for validation and 20\% for testing.
+Walks and partitions use the training edges only, and METIS runs with its default settings and without edge weights.
+A node that does not occur in the training part still gets a shard from METIS and keeps a small random vector.
+Such nodes are part of 24.7\% of the test edges on wikipedia, 4.2\% on reddit and 33.8\% on tgbl-review, and they count in all scores.
+The numbers of epochs and engine walks and the repairs to test were chosen on the validation part.
+For tgbl-review, 30 walks per node was the largest value tried and also the best one, so more walks might still improve the engine there.
+We use five random seeds on wikipedia and reddit and three on tgbl-review.
+In the main runs, all seeds share one METIS partition per shard count; Section~\ref{sec:cuts} uses ten.
+
+\subsection{Quality Measure}
+
+For each test edge, the true destination is ranked against 100 random nodes from the destination side of the graph.
+They are drawn with replacement, and known partners of the source are not removed.
+The score is the dot product of the two input vectors, that is, the vectors a node has as the center of a pair; we did not test other scores.
+The MRR is the mean of the inverse rank, and a model that knows nothing reaches 0.051.
+We report its ratio to the unpartitioned run, which is one rank for the engine and \arm{global} for the simulator, paired by seed.
+We also report the area under the ROC curve (AUC) where it tells a different story.
+
+The primary measure was changed during the study.
+We had planned to use the MRR against historical negatives.
+After seeing the first results, we computed its chance level and found the measure unusable on two graphs (Section~\ref{sec:discussion}).
+All results below use random negatives unless stated otherwise.
+
+A test edge is a \emph{same-shard} edge if both of its nodes are in one shard, and a \emph{cross-shard} edge otherwise.
+We call the share of cross-shard edges among the test edges the \emph{cut share}.
+To compare like with like, the unpartitioned run is scored on the same two groups of edges.
+
+\section{Quality Against the Number of Shards}
+\label{sec:shards}
+
+\subsection{Overall Loss}
+
+Fig.~\ref{fig:sweep} shows the ratio for the engine and the simulator, and Table~\ref{tab:abs} gives the absolute scores.
+On wikipedia, the engine keeps 0.978 of the one-rank MRR at 128 ranks.
+On reddit, almost nothing is lost at 4 ranks and more than half at 32.
+On tgbl-review, more than a quarter is lost at 4 ranks already.
+
+\begin{figure*}[tb]
+\centering
+\includegraphics{figs/sweep.pdf}
+\caption{The loss differs by graph and need not grow steadily with the number of shards. Filled circles: engine, relative to one rank. Open squares: simulator, relative to \arm{global}. Error bars: standard deviation over seeds, mostly smaller than the markers.}
+\label{fig:sweep}
+\end{figure*}
+
+\begin{table*}[tb]
+\caption{Engine and simulator over the number of shards $P$. The row $P=1$ is the unpartitioned run (one rank; \arm{global} for the simulator). Ratios: mean and standard deviation over seeds, for one METIS partition per $P$. Dashes: not run on the engine; without partitioning no edge is cut.}
+\label{tab:abs}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrrcccccc@{}}
+\toprule
+ & & Nodes per & Cut & \multicolumn{2}{c}{MRR} & \multicolumn{2}{c}{MRR ratio} & \multicolumn{2}{c}{AUC} \\
+\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+Graph & $P$ & shard & share & engine & simulator & engine & simulator & engine & simulator \\
+\midrule
+\tabinput{tabs/abs}\bottomrule
+\end{tabular}
+\end{table*}
+
+On reddit, quality is lower at 32 shards than at 64, on the engine and in simulation.
+The dip goes with the cut: METIS leaves 78.6\% of the test edges across shards at $P=32$ but only 57.3\% at $P=64$.
+
+With two or more ranks, the MRR of engine and simulator differs by at most 0.011.
+Their ratios differ more on the two smaller graphs, because the one-rank engine scores 0.038 lower than \arm{global}.
+We did not test the cause; a lack of training is one candidate.
+A weak reference makes the loss look small.
+On wikipedia at 128 shards, the simulated ratio is only 0.902, although the partitioned scores are almost equal.
+The engine's ratios above 1 on wikipedia should be read in the same light.
+
+The AUC sharpens the picture for tgbl-review.
+On the engine it falls from 0.691 to 0.505 at 128 ranks, almost a coin toss, although the MRR there is still nearly three times its chance level.
+Some test edges are thus ranked near the top, while many others are ranked below random nodes.
+On reddit the AUC falls from 0.917 to 0.603 at 32 ranks, and on wikipedia it does not fall.
+
+Beyond 128 shards we have only simulated results, for tgbl-review.
+The ratio falls slowly from 0.555 at 128 shards to 0.529 at 1{,}536, where 99.8\% of the test edges are cut.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/length.pdf}
+\caption{Longer training does not close the gap between \arm{shard-only} and \arm{global} (simulated, validation part). Dotted vertical lines: the length used in all other experiments. On tgbl-review only $P=4$ was run, up to 10 epochs. Error bars: standard deviation over three seeds.}
+\label{fig:length}
+\end{figure}
+
+\subsection{Training Length}
+
+The length of training was chosen for the unpartitioned run, also on the engine.
+Fig.~\ref{fig:length} shows that this does not explain the loss on the two smaller graphs.
+If each rule is given its own best length, the ratio on the validation part is still 0.90 on wikipedia and 0.41 on reddit at 128 shards.
+On tgbl-review at four shards it is 0.82, against 0.72 at the common length of three epochs, so more than a third of the loss there is due to the length.
+At 128 shards this is not so: on the test part, \arm{shard-only} reaches 0.56 of the three-epoch \arm{global} after three epochs, but 0.38 after one and 0.48 after 19.
+We did not vary the number of walks of the engine at 128 ranks.
+
+Fig.~\ref{fig:length} also shows that a short run can mislead.
+After one epoch on wikipedia, \arm{shard-only} with 128 shards is far ahead of \arm{global}, with an MRR of 0.535 against 0.404, and \arm{global} passes it only after more than three epochs.
+
+\subsection{Which Edges Pay}
+\label{sec:edges}
+
+Fig.~\ref{fig:edges} splits the engine's ratio by the two groups of test edges.
+Same-shard edges keep their MRR on every graph at every rank count, and on tgbl-review it grows by 36--81\%.
+Cross-shard edges keep 0.10--0.15 of their MRR on reddit, 0.23--0.35 on wikipedia and 0.31--0.54 on tgbl-review.
+
+Fig.~\ref{fig:parts} splits the MRR into the part that comes from each group.
+On wikipedia, the edges that METIS cuts carry little of the MRR even without partitioning: 0.067 of 0.536 at 128 ranks.
+On reddit with 32 ranks they carry 0.466 of 0.649, and on tgbl-review with 128 ranks nearly everything.
+The overall loss thus depends on how many test edges are cut and on how well they were predicted before.
+
+Test edges with a node that was never seen in training could distort this picture, since such a node has a random vector and an almost random shard.
+We scored them apart in the simulator, on wikipedia with 4 and 128 shards, on reddit with 32 and 64, and with one seed on tgbl-review with 128.
+Without them, the ratio changes by less than 0.01 on the two smaller graphs and falls from 0.56 to 0.50 on tgbl-review.
+Unseen nodes thus do not explain the loss, and on tgbl-review they hide a part of it.
+On wikipedia they explain only a part of the low scores of cut edges: without them, \arm{global} reaches 0.20 on the edges cut at four shards, against 0.83 on the others.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/edges.pdf}
+\caption{Only test edges across shards lose quality on the engine. Each bar is relative to the one-rank run on the same edges; error bars show the standard deviation over seeds.}
+\label{fig:edges}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/parts.pdf}
+\caption{The loss is large where cut edges carried much of the MRR. Left bar of each pair: one-rank run; right bar: $P$ ranks. Solid parts come from test edges inside a shard, patterned parts from edges across shards. All values are from the engine.}
+\label{fig:parts}
+\end{figure}
+
+\begin{table}[tb]
+\caption{How often the true destination beats a random negative, in percent. Own and foreign: the negative is in the shard of the source node or not. \arm{Global} and \arm{shard-only} are simulated; the engine rows use $P$ ranks and have no one-rank row of their own. Standard deviation over seeds: at most 1.7 points.}
+\label{tab:wins}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{Same-shard edge} & \multicolumn{2}{c}{Cross-shard edge} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Graph & Training & own & foreign & own & foreign \\
+\midrule
+\tabinput{tabs/wins}\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:wins} shows the reason, at the largest rank count of each graph.
+It counts single comparisons between the true destination and one random negative.
+\begin{itemize}
+\item \emph{Inside a shard, little changes.} For a same-shard edge and a negative from the same shard, the share of wins stays within 7 points of \arm{global}. The largest change is on reddit, from 90\% to 83\% in simulation.
+\item \emph{Foreign negatives stay easy.} On wikipedia and reddit, a same-shard destination beats almost all of them; on tgbl-review it beats 87--88\%, against 84\% with \arm{global}. At large $P$ most random negatives are foreign, so the MRR of same-shard edges says little about ranking inside a shard.
+\item \emph{A foreign destination loses to the own shard.} On reddit with 64 ranks it beats negatives from the source's shard in 9\% of the cases, against 82\% with \arm{global}.
+\item \emph{Foreign nodes cannot be told apart.} A foreign destination beats a foreign negative in half of the cases, and in 48--54\% over all rank counts of the engine. With \arm{global} the share is 90\% on reddit and 70\% on tgbl-review, but on wikipedia it is 51\% as well.
+\end{itemize}
+
+This fits what is known about parts trained apart~\cite{duong,local2global}: shards that never exchange anything do not share a vector space.
+On wikipedia and reddit, the MRR of cross-shard edges is accordingly between 0.03 and 0.09, near the chance level of 0.051.
+On tgbl-review it is higher, 0.14 at 128 ranks, although the true destination wins only half of the comparisons.
+We did not find out what these edges have in common.
+
+\section{What Decides the Loss}
+\label{sec:cause}
+
+The results in this section are simulated.
+
+\subsection{Ten Cuts per Shard Count}
+\label{sec:cuts}
+
+METIS gives a different partition when the nodes are numbered differently.
+We use this to make ten partitions per shard count and train each one with the same walks and the same initial vectors.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/cuts.pdf}
+\caption{Left: \arm{shard-only} on reddit for ten METIS cuts per shard count; stars are the cuts used elsewhere in this paper. Right: share of cut edges among the test edges against the share among training or validation edges, for every cut on all three graphs. Open: training edges; filled: validation edges. On the line, the two shares are equal. MRR values are simulated.}
+\label{fig:cuts}
+\end{figure}
+
+On reddit (Fig.~\ref{fig:cuts}, left), the choice of the cut matters far more than the random seed.
+At 128 shards the ratio lies between 0.297 and 0.585, with a standard deviation of 0.091 over cuts and 0.006 over seeds, so the error bars in Fig.~\ref{fig:sweep} show only a small part of the uncertainty.
+On wikipedia the cuts are alike, and the standard deviation over cuts is 0.012 at 128 shards.
+The cut used elsewhere in this paper is the best of the ten there, with 0.905 against 0.883 on average.
+
+Over the 50 cuts on reddit, the Spearman rank correlation between the cut share and the ratio is $-0.99$, partly because of the differences between shard counts.
+Within one shard count, the relation is clear only where the cuts differ enough.
+It is $-1.00$ at 128 shards, $-0.93$ at 64 and $-0.85$ at 16, but $-0.68$ at 32 and $-0.04$ at 8, where all cut shares lie within 3 points.
+On wikipedia they lie within 2 points, and the correlation is $-0.33$ at 32 shards and $-0.61$ at 128.
+Among cuts that differ this little, the cut share does not tell which one is best.
+
+The dip at 32 shards is not an accident of one partition.
+All ten cuts into 32 parts cut 75--85\% of the test edges, while the ten cuts into 64 parts cut 50--57\%.
+We do not know why METIS does worse with 32 parts.
+
+\subsection{Cuts Made Worse on Purpose}
+
+METIS cuts of the same graph resemble each other.
+To cover a wider range, we keep $P$ fixed and move a random share of the nodes to random shards: 0, 10, 25, 50 or 100\%, and also 5\% on reddit.
+We do this on the two smaller graphs with 4, 16 and 64 shards and five seeds.
+
+At every fixed $P$, the ratio falls with every step to a worse cut (Fig.~\ref{fig:cut}, top).
+At all 33 points, same-shard edges keep at least 0.96 of their MRR and cross-shard edges at most 0.33.
+At an equal cut share, more shards score up to 0.12 higher on reddit and 0.16 higher on wikipedia.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/cut.pdf}
+\caption{At a fixed number of shards, a worse cut means lower quality (simulated). The leftmost point of each curve is the METIS partition; to its right, more and more nodes are moved to random shards. Top: against the share of cut test edges. Bottom: against the share of the MRR of \arm{global} that came from these edges. Dotted: one minus that share.}
+\label{fig:cut}
+\end{figure}
+
+This comparison is not a fair one, because METIS often cuts edges that \arm{global} also predicts poorly.
+On wikipedia with 4 shards, \arm{global} reaches an MRR of 0.086 on the edges that METIS cuts and 0.764 on the others.
+After seeing these results, we therefore compared the runs by the share of the MRR of \arm{global} that came from the cut edges (Fig.~\ref{fig:cut}, bottom).
+
+The curves then nearly coincide.
+At an equal share, the ratios for 4, 16 and 64 shards lie within 0.03 of each other on wikipedia.
+On reddit, 4 and 16 shards also agree within 0.03, and 64 shards score 0.03 to 0.07 higher.
+The runs of Table~\ref{tab:abs} with 32 and 128 shards fit in as well.
+One run does not: \arm{shard-only} on reddit with 8 shards lies 0.06 below the curve for 4 shards, and its same-shard edges keep only 0.93 of their MRR, which is about half of the loss there.
+We do not know why, and we see no trend with the number of shards.
+At all 33 points the ratio is at least one minus the share, up to a difference of 0.003.
+The loss is therefore about what the cut edges contributed before, or less: they lose most of it, and the other edges largely keep theirs.
+
+\subsection{Local Negatives Against Dropped Pairs}
+\label{sec:causes}
+
+\arm{Shard-only} restricts the negatives and drops pairs.
+Fig.~\ref{fig:arms} applies one change at a time on the two smaller graphs.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/arms.pdf}
+\caption{Local negatives alone cause most of the loss on the two smaller graphs, while losing as many random pairs costs little (simulated). Error bars: standard deviation over seeds.}
+\label{fig:arms}
+\end{figure}
+
+Fewer pairs by themselves cost little.
+\arm{Random-drop} keeps at least 0.99 of the MRR on wikipedia and 0.90 on reddit, where only 23\% of the pairs are left at 32 and 128 shards.
+Local negatives alone cause most of the loss, at least with the rule tested here.
+At 128 shards the ratio is 0.933 against 0.902 for \arm{shard-only} on wikipedia, and 0.408 against 0.390 on reddit.
+
+\arm{Random-drop} does not show what happens when exactly the pairs across shards are missing.
+We tested this only on reddit with 64 shards, on the validation part and with one seed.
+The MRR is 0.706 with global negatives and all pairs.
+It falls to 0.456 when only the negatives become local, to 0.509 when only the cross-shard pairs are dropped, and to 0.439 with both changes.
+Each change alone thus causes most of the loss, 94\% and 74\% of it, and undoing only one of them helps little.
+The two effects overlap, so neither can be called the main cause.
+Huang and Lee~\cite{huanglee} find for graph neural networks that both matter; the overlap goes beyond that.
+A likely reason is that the two do different work.
+A pair across shards pulls two nodes toward each other, and a global negative tells a node which foreign nodes to stay away from.
+
+\subsection{Lack of Training on the Largest Graph}
+
+On tgbl-review most pairs cross shards, so \arm{shard-only} trains on far fewer pairs, and its loss could simply be a lack of training.
+Table~\ref{tab:cause} tests this by raising the number of epochs until the number of trained pairs matches that of \arm{global}.
+
+\begin{table}[tb]
+\caption{Simulated MRR ratio to \arm{global} on tgbl-review. Equal updates: more epochs, so that as many pairs are trained as for \arm{global}. Dashes: not run. Standard deviation over seeds: 0.043 and 0.026 for \arm{random-drop} at three epochs with 128 and 1{,}536 shards, at most 0.012 elsewhere.}
+\label{tab:cause}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+ & Pairs & \arm{local-neg.} & \multicolumn{2}{c}{\arm{shard-only}} & \multicolumn{2}{c}{\arm{random-drop}} \\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+$P$ & kept & 3 ep. & 3 ep. & equal upd. & 3 ep. & equal upd. \\
+\midrule
+\tabinput{tabs/cause}\bottomrule
+\end{tabular}
+\end{table}
+
+At 1{,}536 shards, only 12\% of the pairs are kept.
+As many random pairs with global negatives reach 0.366 after three epochs and 1.007 with equal updates, so a small random sample is enough if it is repeated.
+\arm{Shard-only} gets worse with equal updates, from 0.529 to 0.436, and from 0.555 to 0.481 at 128 shards.
+At 1{,}536 shards, the loss thus seems to come from locality and not from a lack of training.
+
+Local negatives alone are enough to cause a loss, since \arm{local-negatives} keeps all pairs and stays at 0.56--0.64.
+At 4 shards it is even worse than \arm{shard-only}.
+We did not separate the effect of local negatives from that of losing exactly the pairs that cross shards.
+
+The test covers one graph with three seeds, and MRR there does not rise steadily with the amount of training: \arm{random-drop} falls from 0.813 with 15.9\% of the pairs to 0.366 with 12.0\%.
+We cannot explain this jump, so ratios to the three-epoch reference should be read with care.
+
+\section{Can the Loss Be Bought Back?}
+\label{sec:repair}
+
+\subsection{Repairs Tested}
+
+We tested three families of repairs in the simulator, on reddit with 64 shards and on wikipedia with 128.
+
+\emph{Cheap communication.}
+Twelve options read a few remote vectors during training.
+Three replace 1, 5 or 10\% of the local negatives by global ones, three keep 1, 5 or 10\% of the cross-shard pairs, and three do both.
+The last three compute a new METIS partition 1, 4 or 16 times per epoch.
+All read less than 10\% of the vectors that \arm{global} would read from remote shards.
+This volume is counted, not timed, and leaves out the edges that must move for a new partition and the run of METIS itself.
+
+\emph{Alignment after training.}
+As in Duong et al.~\cite{duong} and Local2Global~\cite{local2global}, the shards share some nodes, which we call \emph{anchors}, and are aligned after training (Fig.~\ref{fig:anchors}).
+Anchors are the 1, 5 or 10\% of the nodes with the most training edges across shards, a criterion close to that of Duong et al.
+An anchor is copied to every shard that has a training pair with it, and the copies start either from the same random vector or from independent ones.
+After training, an orthogonal map (a rotation, possibly with a reflection) moves each shard to a common space through its anchors, with or without scaling and shift.
+The final vector of an anchor is either the copy of its home shard (\emph{home}) or, as in Local2Global, the mean of all copies (\emph{mean}).
+This gives 24 options.
+The code is ours and copies neither method exactly.
+Duong et al. add every anchor to every part and map all parts onto one of them, and Local2Global synchronizes all parts at once, whereas we refine the common space by five rounds of averaging.
+Our shards, with 172 nodes on reddit and 72 on wikipedia, are also much smaller than the parts those methods align.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,>={Latex[length=1.5mm,width=1.2mm]},
+  nd/.style={circle,draw,inner sep=0pt,minimum size=3.1mm,fill=white},
+  an/.style={circle,draw=BurntOrange!80!black,thick,inner sep=0pt,minimum size=3.6mm,fill=BurntOrange!25}]
+\foreach \x/\t in {0/{(a) graph cut in two},3.0/{(b) copies, trained apart},6.0/{(c) aligned}}
+  \node[anchor=west] at (\x-0.05,2.2) {\t};
+\foreach \x in {0,3.0} {
+  \draw[rounded corners=3pt,fill=NavyBlue!7,draw=NavyBlue] (\x,0) rectangle (\x+1.15,1.9);
+  \draw[rounded corners=3pt,fill=OliveGreen!7,draw=OliveGreen] (\x+1.35,0) rectangle (\x+2.5,1.9);
+}
+\node[nd] (a1) at (0.3,1.5) {}; \node[nd] (a2) at (0.3,0.4) {}; \node[an] (x) at (0.85,0.95) {$x$};
+\node[nd] (b1) at (2.1,1.5) {}; \node[nd] (b2) at (2.1,0.4) {}; \node[nd] (b3) at (1.75,0.95) {};
+\draw (a1)--(x)--(a2); \draw (b1)--(b3)--(b2);
+\draw[dashed,red!75!black] (x)--(b1); \draw[dashed,red!75!black] (x)--(b2);
+\node[nd] (c1) at (3.3,1.5) {}; \node[nd] (c2) at (3.3,0.4) {}; \node[an] (y) at (3.85,0.95) {$x$};
+\node[nd] (d1) at (5.15,1.5) {}; \node[nd] (d2) at (5.15,0.4) {}; \node[an] (z) at (4.65,1.35) {$x'$}; \node[nd] (d3) at (4.65,0.6) {};
+\draw (c1)--(y)--(c2); \draw (z)--(d1); \draw (z)--(d2); \draw (d1)--(d3)--(d2);
+\draw[->] (5.6,0.95)--node[above]{map}(6.05,0.95);
+\draw[rounded corners=3pt,fill=black!4] (6.15,0) rectangle (8.4,1.9);
+\node[an] (w) at (7.25,0.95) {$x$};
+\node[nd] (e1) at (6.5,1.5) {}; \node[nd] (e2) at (6.5,0.4) {};
+\node[nd] (f1) at (8.0,1.55) {}; \node[nd] (f2) at (8.0,0.35) {}; \node[nd] (f3) at (7.7,0.95) {};
+\draw (e1)--(w)--(e2); \draw (w)--(f1); \draw (w)--(f2); \draw (f1)--(f3)--(f2);
+\end{tikzpicture}
+\caption{Copied anchors. The anchor $x$ has cut edges (dashed). The second shard gets its own copy $x'$ and can train those pairs. Alignment then maps the shards so that $x$ and $x'$ meet; the options without alignment stop at (b).}
+\label{fig:anchors}
+\end{figure}
+
+\emph{Copies without alignment.}
+The same training without the final map gives 12 more options.
+
+On each of the two graphs, the option with the best validation MRR went to the test part: one for cheap communication and one among all options with anchors.
+The two options chosen on reddit were then run on tgbl-review without a new choice.
+All options start from the METIS cut of the main runs, which on reddit with 64 shards is the worst of the ten in Fig.~\ref{fig:cuts}.
+We had set the bar in advance: a repair is useful if it recovers at least half of the MRR gap between \arm{shard-only} and \arm{global}.
+
+\subsection{Results}
+
+On the validation part, no option reaches the bar, and most lower the MRR (Fig.~\ref{fig:repair}).
+Table~\ref{tab:repair} shows the test results of the chosen ones.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/repair.pdf}
+\caption{No repair reaches half of the lost MRR on the validation part (simulated). Each marker is one option: 0 is \arm{shard-only}, 1 would be \arm{global}, and the dashed line is the bar of one half. Home and mean: the final vector of a copied node is the copy of its own shard or the mean of all copies. Open diamonds: copies that start from independent vectors. The two axes have different ranges.}
+\label{fig:repair}
+\end{figure}
+
+\begin{table}[tb]
+\caption{Simulated test MRR of the chosen repairs. Gl.: \arm{global}. SO: \arm{shard-only}. Rec.: share of the gap between \arm{shard-only} and \arm{global} that is recovered. Cheap: best option with little communication; Vol.: vectors read, relative to \arm{global}. Copies: 5\% of the nodes copied, equal start, home vector, no alignment. Mem.: stored node vectors, relative to one per node. Dashes: not run.}
+\label{tab:repair}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{1.9pt}
+\begin{tabular}{@{}lrcccccccr@{}}
+\toprule
+ & & & & \multicolumn{3}{c}{Cheap} & \multicolumn{3}{c}{Copies} \\
+\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Graph & $P$ & \arm{gl.} & SO & MRR & Rec. & Vol. & MRR & Rec. & Mem. \\
+\midrule
+\tabinput{tabs/repair}\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Cheap communication recovers little.}
+The chosen option is one new partition per epoch on reddit and 10\% of the cross-shard pairs on wikipedia.
+Each recovers 0.16 of the gap, with a range over seeds from $-0.02$ to 0.41 on reddit and from 0.11 to 0.21 on wikipedia.
+The gain on reddit may come only from leaving a bad cut: the average of the ten cuts in Fig.~\ref{fig:cuts} also lies 0.16 of the gap above the cut used here.
+At this volume, global negatives without the matching pairs make things worse on both graphs.
+On tgbl-review with 1{,}536 shards, one new partition per epoch recovers 0.02.
+For static knowledge graphs, in contrast, partitioning again avoids the large losses~\cite{kochsiek}.
+Models, sampling and data differ, and one new partition per epoch gives only three on reddit and tgbl-review, which resemble each other. We did not test which of these matters.
+
+\begin{figure}[tb]
+\centering
+\includegraphics{figs/trade.pdf}
+\caption{Every repair on the validation part, as MRR on cross-shard and on same-shard edges (simulated). Square: \arm{shard-only}; star: \arm{global}. On the dotted line, the total MRR equals that of \arm{shard-only}; above it, it is higher. The horizontal axes have different ranges.}
+\label{fig:trade}
+\end{figure}
+
+\emph{Most repairs trade one group of edges for the other.}
+A repair should move a graph to the right in Fig.~\ref{fig:trade}, toward \arm{global}, without moving it down, but almost all options move down as well.
+Shards that train alone push all foreign nodes away, which protects the edges inside a shard.
+A repair that brings foreign nodes closer brings all of them closer, the wrong ones included.
+On reddit, replacing 5\% of the negatives by global ones lowers the MRR of same-shard edges from 0.899 to 0.457, while that of cross-shard edges only moves from 0.062 to 0.070.
+Copies without alignment give the best exchange: the chosen option reaches 0.819 on same-shard and 0.358 on cross-shard edges.
+
+\emph{Alignment of many small shards lowers the MRR.}
+On both graphs, none of the 24 aligned options beats \arm{shard-only} on the validation part, in any seed.
+The map does make shards comparable: for the best aligned option on reddit, the MRR of cross-shard edges rises to 0.297.
+But that of same-shard edges falls to 0.489, and this costs more.
+We did not run alignment on tgbl-review.
+
+\emph{Copies help on small graphs and hurt on the large one.}
+The best option with anchors is on both graphs one without alignment: 5\% of the nodes are copied, and all copies start equal.
+It recovers 0.48 of the gap on reddit (0.45--0.50 over seeds) and 0.36 on wikipedia (0.33--0.39), without any exchange of vectors.
+On reddit, two of the five seeds are just above the bar.
+With independent starts, the same copies recover 0.05 on reddit instead of 0.46 on the validation part.
+
+The price is memory: an average shard holds about 700 nodes instead of 172 on reddit, and 500 instead of 72 on wikipedia.
+Most anchors are copied to nearly every shard there, so adding shards hardly lowers the memory of each.
+The copies also train 2.2 and 1.4 times as many pairs.
+On tgbl-review, the setting chosen on reddit stores up to 18.4 vectors per node and lowers the MRR in every seed; we did not search for a better one.
+The copies train four to five times as many local pairs there, and more local training hurts on this graph (Section~\ref{sec:cause}), which fits the result but does not prove the cause.
+
+\emph{MRR and AUC disagree on reddit.}
+The AUC is 0.935 for \arm{global} and 0.706 for \arm{shard-only}.
+It rises to 0.836 with one new partition per epoch and to 0.832 with copies, more than half of the gap.
+Both repairs help cross-shard edges that were ranked near the bottom, which counts for the AUC, but they also let foreign nodes rise above true destinations inside the shard, which costs MRR.
+A user who needs only a rough separation of edges and non-edges may judge them more kindly than we do.
+
+\emph{Choosing the cut helps too.}
+After seeing the results for the ten cuts of Fig.~\ref{fig:cuts}, we also looked at them as a choice, with one training seed.
+On reddit with 64 shards, taking the cut with the smallest share of cut validation edges instead of the one used so far raises the ratio from 0.606 to 0.698, which is 0.23 of the gap.
+At 128 shards the same choice gives 0.585 instead of 0.397, or 0.31 of the gap.
+Measured from the average of the ten cuts, the gain is 0.09 of the gap at 64 shards and 0.22 at 128.
+We did not combine this choice with any repair.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{What to Check Before Training}
+
+For a given graph, the cut share says more about quality than the number of shards, and it can be computed before training.
+The choice of edges matters, however (Fig.~\ref{fig:cuts}, right).
+The most recent edges before the test part, which the partitioner has not seen, give the cut share of the test edges to within 8 points on wikipedia and 4 points on the other graphs.
+The training edges understate it by up to 32 points on wikipedia and 31 on tgbl-review.
+METIS was asked not to cut them, and it has no information on nodes that appear later.
+On wikipedia at four shards, 5\% of the training edges and 28\% of the test edges are cut, but only 12\% of the test edges whose nodes both occur in training, so new nodes cause most of the gap.
+On tgbl-review they cause less: the three shares are 37\%, 68\% and 61\%.
+
+\emph{Choosing a cut.}
+We suggest three steps: hold out the latest edges, make several cuts, also at nearby shard counts, and keep the one that cuts the fewest held-out edges.
+With the cut fixed, the held-out edges can go back into training.
+The steps help where cuts differ, as on reddit.
+On wikipedia the chosen cut was no better than the average one at 128 shards (0.879 against 0.883), and on tgbl-review we did not train the cuts.
+We did not measure the time and memory that METIS needs, which can matter on a very large graph.
+
+\emph{Deciding whether to partition.}
+These steps rank cuts, but they do not say whether the best one is good enough, and the cut share does not rank different graphs: tgbl-review loses less than reddit at a similar cut share.
+It does give a cautious estimate.
+If same-shard edges keep their MRR and cut edges are no easier than the others, the ratio is at least one minus the cut share.
+We checked this after the fact.
+In all \arm{shard-only} runs on METIS cuts with the settings of Section~\ref{sec:method}, on the engine and in simulation, the ratio stayed above one minus the cut share of the validation edges.
+On reddit with 64 shards, for example, 55\% of the validation edges are cut, so the estimate is 0.45, and the engine reaches 0.65.
+The estimate is loose on wikipedia, with 0.61 against 0.98 at 128 shards, and says almost nothing on tgbl-review.
+A user who can accept the estimated loss can train without communication; otherwise the estimate does not decide.
+
+\emph{Scope.}
+Whether a loss is worth the time saved depends on the use, and we have no timing for these graphs.
+All results are averages for link prediction between arbitrary nodes, and nodes with many cut edges can lose far more.
+Vectors from different shards should not be pooled as input for another task, such as classification, without a test.
+
+\subsection{Two Evaluation Choices That Hide the Loss}
+
+\emph{A partitioner that sees the test edges.}
+Partitioning is easily run on the whole graph as a preprocessing step, and the partitioner then avoids cutting the test edges too.
+We tested this in simulation at four shards with \arm{local-negatives}, on a split of 80\% for training and 20\% for testing.
+Unlike all other runs here, these use batches of 4{,}096 pairs and apply only one gradient per source node and batch.
+On tgbl-review, a partition of all edges gives a ratio of 0.76, and a partition of the training edges gives 0.57, so the leak hides almost half of the loss.
+On the two smaller graphs it changes the ratio by 1 to 2 points.
+
+\emph{Historical negatives without a chance level.}
+We ranked each test edge against earlier partners of the source node, which gives short lists with a median of 5--8 negatives.
+A model that knows nothing then reaches an MRR of 0.34--0.40 (Table~\ref{tab:hist}).
+On tgbl-review, \arm{global} scores below this chance level.
+Almost no test edge there repeats a training edge, while its historical negatives are pairs that the model was trained to rank high.
+A worse model then need not score lower: at 1{,}536 shards the ratio is 1.00.
+On wikipedia, \arm{global} is only 0.03 above chance, and \arm{shard-only} scores no lower.
+
+On reddit the measure is usable, and it confirms that there is a loss and that 32 shards are worse than 64.
+Its ratios are much closer to one, however, partly because of the high chance level.
+Counted from chance, \arm{shard-only} keeps 0.59 at 64 shards with historical negatives and 0.58 with random ones, but 0.07 against 0.31 at 32.
+The size of the loss thus depends on the kind of negative.
+A list of fixed length that mixes both kinds, as in the Temporal Graph Benchmark~\cite{tgb}, would have a low and known chance level, but we did not use one.
+
+\begin{table}[tb]
+\caption{Simulated MRR of \arm{shard-only} (SO) and \arm{global} (Gl.) against random and against historical negatives. The chance level is 0.051 for random negatives.}
+\label{tab:hist}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrccccc@{}}
+\toprule
+ & & Random & \multicolumn{4}{c}{Historical} \\
+\cmidrule(lr){3-3}\cmidrule(l){4-7}
+Graph & $P$ & ratio & chance & \arm{gl.} & SO & ratio \\
+\midrule
+\tabinput{tabs/hist}\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Limitations}
+
+The study covers three graphs, one embedding method and one partitioner.
+The causes in Section~\ref{sec:cause} and the repairs are simulated and were studied mainly on two graphs of about ten thousand nodes, with 72 to 172 nodes per shard at the larger shard counts.
+Graphs that need a cluster are far larger, and the one larger graph here behaves differently in some respects, so it is not shown that these results carry over.
+On wikipedia, the simulator shows a loss of 10\% at 128 shards where the engine shows 2\%, so the simulated causes are not confirmed on the engine there.
+The spread over seeds does not include the spread over partitions, which we measured only in simulation, on the two smaller graphs and with one seed.
+We also did not test whether static walks give the same picture.
+MRR against 100 random negatives is a coarse measure of ranking quality.
+The repairs use the training length that was best for \arm{global}, and we did not tune the learning rate for them.
+Other repairs, for example caches of remote vectors or alignment during training, were not tested, nor were partitioners made for walks, which may cut fewer pairs than plain METIS.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Training each shard alone removes all embedding traffic.
+We measured what it costs for temporal walk embeddings under METIS partitions, by the MRR against random negatives.
+At 128 ranks, the engine keeps 98\% of the one-rank MRR on wikipedia and 57\% on tgbl-review.
+On reddit it keeps 40\% at 32 ranks and 65\% at 64.
+The 98\% is measured against a weak one-rank run; the simulated figure is 90\%.
+
+On the engine, nearly all of the loss is on test edges across shards, which fits the fact that shards without exchange do not share a vector space.
+In simulation on two small graphs, the loss is about the share of the MRR that these edges carried before, or less, with one exception, and it shows no trend with the number of shards.
+In a one-seed test on reddit, local negatives and the missing cross-shard pairs each cause most of the loss alone, so both must come back together.
+From one cut per graph, no simulated repair recovers half of the lost MRR on average, and the best one does harm on tgbl-review.
+Before training, several cuts should be compared on recent held-out edges; one minus their cut share gave a loose lower bound on the MRR ratio in all our METIS runs with the final settings.
+
+The next steps are a larger graph, engine runs beyond 128 ranks, partitioners made for temporal walks, and repairs that keep the shards in one space during training.
+
+\section*{Acknowledgment}
+
+This work was supported by JSPS KAKENHI Grant Number 24K14920.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
