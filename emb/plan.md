@@ -5,7 +5,9 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 
 ## Current state
 
-- **Main line:** Track A, partitioned temporal embedding; Track B only if it passes gate B0 (author's decision, log #8).
+- **Two lines** (author's decision, log #64, replaces the order in log #8):
+  - **Line A, main:** Track A, partitioned temporal embedding. v1 is public; v2 comes first.
+  - **Line B/C, separate paper:** node embedding in a graph database, continuing `dnp/kg`. Main question is Track C, keeping embeddings usable while the graph grows; Track B, attributes in the walk, is an optional extension behind gate B0. Nothing has been run.
 - **Done:** refactored copy of `dnp/kg` (log #1, #2); label-leakage diagnostic (log #3, #4); partition pilot (log #5, #6); first look at prior work (log #7); A0 simulator, reproduces the old numbers (log #9).
 - **A1:** done; all three published ratios contain test leakage (log #12, #15). The tgbl-review loss is real in the simulator, not a batch artefact (log #17).
 - **Split ids:** user and product ids are kept apart on tgbl-review. The engine-like arm there reaches 0.674 on random negatives at P=4 (80/20 split); all of the loss is on test edges that cross shards (log #18, #21).
@@ -22,8 +24,8 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 - **Paper:** arXiv v1 is **public**: [arXiv:2612.50335](https://arxiv.org/abs/2612.50335) (cs.DC), submitted by the author on 2026-12-31 (log #62, #63), from `arxiv/v1/` (`main.tex`, 10 pages, sole author; log #48, #50, #51; citations and numbers checked and revised after a simulated review, log #55–#57). No [CONFIRM] item is left: by the author's decision of 2026-12-31 there is no code-availability statement and no AI-use statement, and the JSPS grant stays. **Next:** keep `arxiv/v1/` as submitted and start v2 in `arxiv/v2/` (list in *For v2*). The P=1536 engine run is put aside by the author. No experiment is running.
 - **METIS cuts:** done, simulated (log #49, #50). Ten cuts per P: on reddit the spread over cuts is 4–15 times the one over seeds (P=128: 0.297–0.585), quality follows the cut share where the cuts differ enough (rank correlation −1.00 at P=128, −0.68 at P=32), and the dip at P=32 holds for all ten cuts. Validation edges give the test cut share to within 8 points, training edges are off by up to 32.
 - **Found on the way:** the old large-batch update can produce artefacts, and local negatives fail on cross-shard test edges (log #14).
-- **Open:** D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue.
-- **Latest log entry:** #63.
+- **Open:** two numbers of the Track C pilot rule (see *Line B/C*); D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue.
+- **Latest log entry:** #64.
 
 ## To do
 
@@ -75,11 +77,24 @@ This replaces the sweep in `../dnp/mpi/rw-temporal/next_paper_plan.md`, whose "n
 Order: A0 → A1 → A5 on wikipedia → A2 → A3 → A4 → A6. **Stop point after A1/A5:** if tgbl-review also shows no loss once the protocol is clean, the paper becomes A3 (why it works), and A4 is dropped.
 Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit, about 11 min tgbl-review) and are compute time on this Mac, run one job at a time.
 
-**Track B, gate B0** (~1 h). Does side information help a random-walk embedding without leakage?
+### Line B/C: node embedding in a graph database
+
+Own paper, own folder (not created yet); not part of v2, which mentions it in one outlook sentence at most. Order: v2 item 1, then pilot C0. C0 uses graph structure only and does not wait for B0.
+
+**Track C, pilot C0.** When new edges keep arriving, how cheaply can the embeddings be kept usable?
+- Motive, a guess so far: v1 found that vectors trained apart, in different shards, are not comparable. Vectors trained at different *times* may have the same problem.
+- Data: wikipedia and reddit, in time order; no Neo4j. Train on the first 40% of the edges, then add 10% three times; after each step evaluate on the next 10%. The last 20% stay the test part, read once.
+- Arms: no update; continue training from the old vectors on walks that end in new edges; full retraining (reference).
+- Report: random-negative MRR ratio to full retraining, paired by seed (5 seeds); trained pairs per update; edges between an old and a new or updated node apart from the rest.
+- Rule (**proposed, author to confirm before the run**): stop if *no update* reaches 0.95 at every step on both graphs, since there is then no problem to solve. Stop too if *continued training* reaches 0.95 at every step on both graphs with at most 25% of the pairs of full retraining. Otherwise go on.
+- The final rule goes into the log before the run.
+- If it goes on: a proper literature check first (one quick search, log #64, is no proof of novelty), then Neo4j with write-back, vector index and query latency, and Streamlit as the demonstration.
+
+**Track B, gate B0** (~1 h), optional extension of Track C. Does side information help a random-walk embedding without leakage?
 - Airport is unsuitable: topology alone reaches 0.966 (log #4). Use Cora (`../data/cora_papers.csv`: 2,708 papers, word attributes, subject as target), then one larger attributed graph.
 - The mixed layer is built from attributes only, never from the target or anything that determines it.
 - Arms: topology only; attributes only; both concatenated; mixed walk (RWEM); mixed walk with permuted attributes (must fall to topology or below).
-- Rule: continue only if the mixed walk beats *concatenation* in at least 8 of 10 splits. If not, Track B stops, and automatic α/β tuning stops with it.
+- Rule: continue only if the mixed walk beats *concatenation* in at least 8 of 10 splits. If not, Track B stops, and automatic α/β tuning stops with it; Track C goes on without attributes.
 - FastRP and node2vec get the same attributes, or the comparison is not reported.
 
 ### For v2 (asked for by the simulated review, log #57)

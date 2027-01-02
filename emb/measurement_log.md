@@ -1143,3 +1143,18 @@ Submitted by the author on the evening of 2026-12-31 (JST) with `arxiv/v1/arxiv-
 ## #63 — 2027-01-01 — arXiv v1 is public: arXiv:2612.50335
 
 https://arxiv.org/abs/2612.50335, v1 dated 2026-12-31 12:07:19 UTC (21:07 JST), so it counts for December. Checked on the public page: title, author, comments (10 pages, 12 figures, 6 tables) and abstract equal `arxiv/v1/SUBMIT.md`. The PDF on arXiv was not compared with `main.pdf`. Category cs.DC only; `SUBMIT.md` had suggested cs.LG with cross-lists to cs.DC and cs.SI. License: arXiv non-exclusive. The DataCite DOI was still pending.
+
+## #64 — 2027-01-02 — Author's decision: two lines; Track C added
+
+**Decision,** replacing the order in #8 (Track A is the paper, Track B joins only past gate B0):
+- **Line A:** Track A goes on as v2 of arXiv:2612.50335.
+- **Line B/C:** a separate paper on node embedding in a graph database, continuing `dnp/kg`. Main question: how to keep embeddings usable at low cost while the graph grows (Track C, new). Track B becomes its optional extension; gate B0 is unchanged.
+- Order: v2 item 1 first, then the pilot of Track C.
+
+**Why separate.** Track A splits a fixed graph over space and compares with unpartitioned training; Track C changes the graph over time and compares with full retraining. Costs, platform and readers differ.
+
+**State.** Nothing was run. The pilot is described in the plan; its limits (0.95 of full retraining, 25% of its pairs) are proposals the author has not confirmed.
+
+**Prior work,** from one quick search, search summaries only, not read: STAG (arXiv 2309.15875) and InkStream (2309.11071) update GNN representations incrementally; 2109.10896 does so for knowledge-graph embeddings; FILDNE (1904.03423) wraps static methods. None of the results combined temporal-walk embedding, a graph database and vector-index updates. That is no proof of novelty.
+
+**Viewer.** None of the experiments of Track A use Streamlit or Neo4j; no page reads `out/`. The results page noted in the plan is not built.
