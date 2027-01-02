@@ -1139,3 +1139,7 @@ Submitted by the author on the evening of 2026-12-31 (JST) with `arxiv/v1/arxiv-
 **arXiv's file check** called the files in `tabs/` unused. They are used: they are read through the macro `\tabinput`, and without them the paper does not compile. For v2, write the tables into `main.tex` or use plain `\input`.
 
 **#56, last run** (tgbl-review, P=4, seed 0; total repeats A2): ratio 0.703 on all test edges, 0.665 on those with seen nodes only, 0.948 on those with an unseen node. Same direction as at P=128; the paper mentions only P=128.
+
+## #63 — 2027-01-01 — arXiv v1 is public: arXiv:2612.50335
+
+https://arxiv.org/abs/2612.50335, v1 dated 2026-12-31 12:07:19 UTC (21:07 JST), so it counts for December. Checked on the public page: title, author, comments (10 pages, 12 figures, 6 tables) and abstract equal `arxiv/v1/SUBMIT.md`. The PDF on arXiv was not compared with `main.pdf`. Category cs.DC only; `SUBMIT.md` had suggested cs.LG with cross-lists to cs.DC and cs.SI. License: arXiv non-exclusive. The DataCite DOI was still pending.

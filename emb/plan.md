@@ -19,11 +19,11 @@ Settled discussion goes to `measurement_log.md`; this file cites log entries by 
 - **A6, small graphs:** done on the Mac with the real engine (log #40, #41). It scores as the simulator does at every P > 1 (within 0.011 MRR), but its own one-rank reference is weaker, so its ratios are higher: reddit 0.987 / 0.855 / 0.400 / 0.647 at P=4 / 16 / 32 / 64, wikipedia 1.041 / 1.019 / 0.978 at P=4 / 32 / 128. Loss on cross-shard edges and the order over P hold; a loss above 5% on wikipedia does not. Numbers in the paper come from the engine.
 - **A6, tgbl-review:** the engine agrees with the simulator up to P=128: 0.718 / 0.634 / 0.571 at P=4 / 32 / 128 against 0.710 / 0.608 / 0.555 (log #42).
 - **A7:** done, negative (log #44–#47). Aligning the shards through shared anchors, the published remedy, lowers MRR on both small graphs in every seed; not run on tgbl-review. Copying 5% of the nodes as anchors, without a map, recovers 0.48 on reddit and 0.36 on wikipedia but makes tgbl-review worse (−0.16 at P=128, −0.33 at P=1536). None reaches half.
-- **Paper:** arXiv v1 was **submitted** by the author on 2026-12-31 (log #62), from `arxiv/v1/` (`main.tex`, 10 pages, sole author; log #48, #50, #51; citations and numbers checked and revised after a simulated review, log #55–#57). No [CONFIRM] item is left: by the author's decision of 2026-12-31 there is no code-availability statement and no AI-use statement, and the JSPS grant stays. **Next:** note the arXiv number here once it is assigned; keep `arxiv/v1/` as submitted and start v2 in `arxiv/v2/` (list in *For v2*). The P=1536 engine run is put aside by the author. No experiment is running.
+- **Paper:** arXiv v1 is **public**: [arXiv:2612.50335](https://arxiv.org/abs/2612.50335) (cs.DC), submitted by the author on 2026-12-31 (log #62, #63), from `arxiv/v1/` (`main.tex`, 10 pages, sole author; log #48, #50, #51; citations and numbers checked and revised after a simulated review, log #55–#57). No [CONFIRM] item is left: by the author's decision of 2026-12-31 there is no code-availability statement and no AI-use statement, and the JSPS grant stays. **Next:** keep `arxiv/v1/` as submitted and start v2 in `arxiv/v2/` (list in *For v2*). The P=1536 engine run is put aside by the author. No experiment is running.
 - **METIS cuts:** done, simulated (log #49, #50). Ten cuts per P: on reddit the spread over cuts is 4–15 times the one over seeds (P=128: 0.297–0.585), quality follows the cut share where the cuts differ enough (rank correlation −1.00 at P=128, −0.68 at P=32), and the dip at P=32 holds for all ten cuts. Validation edges give the test cut share to within 8 points, training edges are off by up to 32.
 - **Found on the way:** the old large-batch update can produce artefacts, and local negatives fail on cross-shard test edges (log #14).
 - **Open:** D1–D3; correction question for ADMA 2025 / Innovation Discovery 2026 (author, with the co-author); target venue.
-- **Latest log entry:** #62.
+- **Latest log entry:** #63.
 
 ## To do
 
@@ -110,7 +110,7 @@ Costs are estimated from log timings (one arm: 14 s wikipedia, about 30 s reddit
 
 ### Artifact structure and page budget
 
-**Status: submitted as arXiv v1 (log #48, #62).** The table of sections below is the outline as planned; the draft in `arxiv/v1/main.tex` is the current structure. Layout follows the author's earlier preprint (IEEEtran conference). `fig:volume` became `fig:repair` and `tab:repair`; `tab:abs` was added. No conference venue is set yet.
+**Status: public as arXiv:2612.50335v1 (log #48, #62, #63).** The table of sections below is the outline as planned; the draft in `arxiv/v1/main.tex` is the current structure. Layout follows the author's earlier preprint (IEEEtran conference). `fig:volume` became `fig:repair` and `tab:repair`; `tab:abs` was added. No conference venue is set yet.
 
 **Title** (author, 2026-12-31, log #54). *The Quality Cost of Training Temporal Node Embeddings Without Cross-Shard Communication*
 
